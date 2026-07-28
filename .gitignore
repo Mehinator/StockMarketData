@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.nupkg
+TestResults/
+coverage/
+artifacts/
+.env
+appsettings.Local.json

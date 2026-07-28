@@ -1,0 +1,29 @@
+@host = http://localhost:5184
+
+GET {{host}}/health
+Accept: application/json
+
+###
+
+GET {{host}}/api/system/readiness
+Accept: application/json
+
+### Development only - ManualIngestion:Enabled=true
+
+POST {{host}}/api/development/ingestion/symbols
+Accept: application/json
+
+###
+
+POST {{host}}/api/development/ingestion/indicators
+Accept: application/json
+
+###
+
+POST {{host}}/api/development/ingestion/history
+Content-Type: application/json
+
+{
+  "symbolName": "فملی",
+  "days": 250
+}
