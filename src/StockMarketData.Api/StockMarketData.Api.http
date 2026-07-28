@@ -25,5 +25,5 @@ Content-Type: application/json
 
 {
   "symbolName": "فملی",
-  "days": 250
+  "days": 10
 }

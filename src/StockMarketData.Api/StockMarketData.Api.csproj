@@ -2,11 +2,9 @@
   <PropertyGroup>
     <UserSecretsId>StockMarketData-Api-9d4211d3-e4ae-4604-bca7-4492c878af57</UserSecretsId>
   </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\StockMarketData.Application\StockMarketData.Application.csproj" />
     <ProjectReference Include="..\StockMarketData.Infrastructure\StockMarketData.Infrastructure.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
 </Project>

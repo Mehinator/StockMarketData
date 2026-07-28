@@ -1,192 +1,75 @@
 # StockMarketData
 
-پروژه اولیه دریافت و نگهداری داده‌های بازار با `.NET 10` و `SQL Server`.
+نسخه اولیه جمع‌آوری داده بازار با .NET 10 و SQL Server.
 
-## تصمیم فعلی ذخیره‌سازی
+## وضعیت فعلی
 
-### API اطلاعات همه نمادها
+- API اول (`Symbols`): روزانه یک JSON کامل در `Ingestion.t_SymbolSnapshot`
+- API سوم (`Indicators`): روزانه یک JSON کامل در `Ingestion.t_IndicatorSnapshot`
+- API دوم (`History`): فعلاً پاسخ خام هر نماد در `Ingestion.t_ApiResponse`
+- کنترل سهمیه روزانه: `Ingestion.t_ApiDailyUsage`
+- ثبت اجرای عملیات: `Ingestion.t_SyncRun`
 
-برای هر روز فقط یک رکورد در جدول زیر ذخیره می‌شود:
+## تنظیم آماده تست
 
-```text
-Ingestion.t_SymbolSnapshot
-```
-
-ستون‌ها:
-
-```text
-SymbolSnapshotId
-SnapshotDate
-SnapshotDateFa
-ResponseJson
-```
-
-### API اندیکاتور همه نمادها
-
-برای هر روز فقط یک رکورد در جدول زیر ذخیره می‌شود:
-
-```text
-Ingestion.t_IndicatorSnapshot
-```
-
-ستون‌ها:
-
-```text
-IndicatorSnapshotId
-IndicatorDate
-IndicatorDateFa
-ResponseJson
-```
-
-روی تاریخ میلادی هر دو جدول Unique Constraint وجود دارد. در نتیجه اگر یک API در یک روز دوباره اجرا شود، رکورد تکراری ساخته نمی‌شود و JSON همان روز به‌روزرسانی خواهد شد.
-
-تاریخ میلادی و شمسی براساس ساعت ایران محاسبه می‌شوند.
-
-### API تاریخچه 250 روزه هر نماد
-
-این API فعلاً به‌صورت پاسخ خام در `Ingestion.t_ApiResponse` ذخیره می‌شود. تبدیل آن به ردیف‌های روزانه هر نماد در مرحله بعد انجام خواهد شد.
-
-## Schemaها
-
-- `Ingestion`: دریافت داده و گزارش اجرای عملیات
-- `Market`: مدل استاندارد داده بازار در مراحل بعد
-- `Analytics`: اندیکاتورها، سیگنال‌ها و Backtestهای محاسبه‌شده توسط برنامه
-
-## قاعده نام‌گذاری
-
-- نام جدول: `t_` + نام موجودیت
-- کلید اصلی: نام جدول بدون `t_` + `Id`
-
-نمونه:
-
-```text
-Ingestion.t_SyncRun          -> SyncRunId
-Ingestion.t_SymbolSnapshot   -> SymbolSnapshotId
-Ingestion.t_IndicatorSnapshot -> IndicatorSnapshotId
-```
-
-## پیش‌نیازها
-
-- .NET 10 SDK
-- SQL Server
-- PowerShell برای ذخیره امن Token
-
-## راه‌اندازی دیتابیس جدید
-
-اگر هنوز اسکریپت قبلی را اجرا نکرده‌اید، فقط این فایل را اجرا کنید:
-
-```text
-database/001_CreateInitialSchema.sql
-```
-
-## اصلاح دیتابیس قبلی
-
-اگر نسخه قبلی پروژه را ساخته‌اید و اسکریپت `001` قدیمی را اجرا کرده‌اید، این فایل را اجرا کنید:
-
-```text
-database/002_SimplifyDailyJsonSnapshots.sql
-```
-
-این اسکریپت قبل از حذف ساختار قدیمی، خالی‌بودن دو جدول را کنترل می‌کند. اگر داده‌ای داخل آن‌ها باشد، عملیات متوقف می‌شود تا داده ناخواسته حذف نشود.
-
-## تنظیم Connection String
-
-مقدار پیش‌فرض:
-
-```text
-Server=.;Database=StockMarketData;Trusted_Connection=True;TrustServerCertificate=True;
-```
-
-در صورت نیاز مقدار `ConnectionStrings:StockMarketDb` را در `appsettings.json` تغییر دهید.
-
-## تنظیم امن Token
-
-توکن را داخل `appsettings.json` قرار ندهید.
-
-در PowerShell:
-
-```powershell
-./scripts/set-secrets.ps1 -Token "NEW_TOKEN"
-```
-
-## Restore و Build
-
-```powershell
-dotnet restore StockMarketData.sln
-dotnet build StockMarketData.sln
-```
-
-## اجرای API اطلاعات نمادها
-
-در فایل زیر:
-
-```text
-src/StockMarketData.Worker/appsettings.json
-```
-
-تنظیم کنید:
+فایل `src/StockMarketData.Worker/appsettings.json` برای تست API اول آماده است:
 
 ```json
 "Worker": {
   "Enabled": true,
   "Operation": "Symbols",
-  "HistoryDays": 250,
-  "Symbols": []
+  "HistoryDays": 10,
+  "Symbols": ["فملی", "فولاد"]
 }
 ```
 
-سپس:
+برای تست API دوم فقط مقدار `Operation` را به `History` تغییر دهید. در آن حالت دو درخواست، هرکدام برای ۱۰ روز، ارسال می‌شود.
+
+## توکن
+
+توکن داخل پروژه ذخیره نشده است. `UserSecretsId` پروژه Worker همان شناسه نسخه قبلی است؛ بنابراین اگر قبلاً این دستور را اجرا کرده‌اید، توکن باقی می‌ماند:
 
 ```powershell
-dotnet run --project src/StockMarketData.Worker
+dotnet user-secrets set "MarketDataProvider:Token" "YOUR_TOKEN" --project ".\src\StockMarketData.Worker\StockMarketData.Worker.csproj"
 ```
 
-نتیجه در این جدول ذخیره می‌شود:
+بررسی:
 
-```text
-Ingestion.t_SymbolSnapshot
+```powershell
+dotnet user-secrets list --project ".\src\StockMarketData.Worker\StockMarketData.Worker.csproj"
 ```
 
-## اجرای API اندیکاتورها
+## جایگزینی پروژه
 
-```json
-"Worker": {
-  "Enabled": true,
-  "Operation": "Indicators",
-  "HistoryDays": 250,
-  "Symbols": []
-}
-```
+1. Visual Studio را ببندید.
+2. از پوشه فعلی نسخه پشتیبان بگیرید.
+3. محتوای ZIP را در `E:\04-Repos\StockMarketData` جایگزین کنید.
+4. دیتابیس فعلی را حذف یا دوباره ایجاد نکنید.
+5. Solution را باز کنید و `StockMarketData.Worker` را Startup Project قرار دهید.
+6. `Rebuild Solution` و سپس `Ctrl+F5` را اجرا کنید.
 
-سپس Worker را اجرا کنید. نتیجه در جدول زیر ذخیره می‌شود:
-
-```text
-Ingestion.t_IndicatorSnapshot
-```
-
-## کنترل نتیجه
+## بررسی SQL بعد از اجرای Symbols
 
 ```sql
-SELECT TOP (10)
+SELECT
      SymbolSnapshotId
     ,SnapshotDate
     ,SnapshotDateFa
     ,LEN(ResponseJson) AS JsonLength
+    ,ISJSON(ResponseJson) AS IsValidJson
 FROM Ingestion.t_SymbolSnapshot
-ORDER BY SnapshotDate DESC;
-
-SELECT TOP (10)
-     IndicatorSnapshotId
-    ,IndicatorDate
-    ,IndicatorDateFa
-    ,LEN(ResponseJson) AS JsonLength
-FROM Ingestion.t_IndicatorSnapshot
-ORDER BY IndicatorDate DESC;
+ORDER BY SymbolSnapshotId DESC;
 ```
 
-## رفتار اجرای مجدد در همان روز
+```sql
+SELECT
+     ApiDailyUsageId
+    ,UsageDate
+    ,ReservedRequestCount
+    ,UsedRequestCount
+    ,FailedRequestCount
+FROM Ingestion.t_ApiDailyUsage
+ORDER BY ApiDailyUsageId DESC;
+```
 
-- درخواست جدید به API ارسال می‌شود و از سهمیه مصرف می‌کند.
-- رکورد جدید در جدول روزانه ساخته نمی‌شود.
-- `ResponseJson` رکورد همان روز به‌روزرسانی می‌شود.
-- اجرای عملیات در `Ingestion.t_SyncRun` ثبت می‌شود.
+در اجرای موفق باید `ReservedRequestCount = 0` و `UsedRequestCount` یک واحد بیشتر شود.

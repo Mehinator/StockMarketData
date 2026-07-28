@@ -1,0 +1,10 @@
+1) Visual Studio را کامل ببند.
+2) از E:\04-Repos\StockMarketData یک کپی پشتیبان بگیر.
+3) محتوای این ZIP را جایگزین محتوای همان پوشه کن.
+4) دیتابیس StockMarketData فعلی را تغییر نده و اسکریپت SQL را دوباره اجرا نکن.
+5) توکن قبلی باقی می‌ماند چون UserSecretsId تغییر نکرده است.
+6) StockMarketData.sln را باز کن.
+7) پروژه StockMarketData.Worker را Set as Startup Project کن.
+8) Build > Rebuild Solution را اجرا کن.
+9) با Ctrl+F5 اجرا کن.
+10) نتیجه را در Ingestion.t_SymbolSnapshot بررسی کن.

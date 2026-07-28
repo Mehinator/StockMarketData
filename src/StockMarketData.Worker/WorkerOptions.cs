@@ -6,6 +6,6 @@ public sealed class WorkerOptions
 
     public bool Enabled { get; set; }
     public string Operation { get; set; } = "Symbols";
-    public int HistoryDays { get; set; } = 250;
+    public int HistoryDays { get; set; } = 10;
     public string[] Symbols { get; set; } = [];
 }

@@ -13,15 +13,10 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
-builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
 
 app.UseHttpsRedirection();
 app.MapHealthChecks("/health");
@@ -63,4 +58,4 @@ if (app.Environment.IsDevelopment() && manualOptions.Enabled)
 
 await app.RunAsync();
 
-public sealed record HistoryRequest(string SymbolName, int Days = 250);
+public sealed record HistoryRequest(string SymbolName, int Days = 10);
