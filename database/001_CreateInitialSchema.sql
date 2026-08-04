@@ -54,6 +54,9 @@ BEGIN TRY
                 REFERENCES [Ingestion].[t_SyncRun] ([SyncRunId])
         );
 
+        CREATE INDEX [IX_t_ApiResponse_ApiType_IsParsed_ApiResponseId]
+            ON [Ingestion].[t_ApiResponse] ([ApiType], [IsParsed], [ApiResponseId])
+            INCLUDE ([HttpStatusCode], [RequestKey]);
         CREATE INDEX [IX_t_ApiResponse_ApiType_ResponseReceivedAtUtc]
             ON [Ingestion].[t_ApiResponse] ([ApiType], [ResponseReceivedAtUtc]);
         CREATE INDEX [IX_t_ApiResponse_ResponseHash]
@@ -127,6 +130,9 @@ BEGIN TRY
 
         CREATE UNIQUE INDEX [UX_t_SymbolHistory_ApiResponseId_SourceRowNumber]
             ON [Ingestion].[t_SymbolHistory] ([ApiResponseId], [SourceRowNumber]);
+        CREATE UNIQUE INDEX [UX_t_SymbolHistory_InstrumentCode_TradeDateFa]
+            ON [Ingestion].[t_SymbolHistory] ([InstrumentCode], [TradeDateFa])
+            WHERE [InstrumentCode] IS NOT NULL AND [TradeDateFa] IS NOT NULL;
         CREATE INDEX [IX_t_SymbolHistory_InstrumentCode_TradeDate]
             ON [Ingestion].[t_SymbolHistory] ([InstrumentCode], [TradeDate]);
         CREATE INDEX [IX_t_SymbolHistory_SymbolName_TradeDate]
@@ -145,6 +151,47 @@ BEGIN TRY
             CONSTRAINT [UQ_t_IndicatorSnapshot_IndicatorDate] UNIQUE ([IndicatorDate]),
             CONSTRAINT [CK_t_IndicatorSnapshot_ResponseJson_IsJson] CHECK (ISJSON([ResponseJson]) = 1)
         );
+    END;
+
+
+    IF OBJECT_ID(N'[Ingestion].[t_SymbolHistoryQueue]', N'U') IS NULL
+    BEGIN
+        CREATE TABLE [Ingestion].[t_SymbolHistoryQueue]
+        (
+            [SymbolHistoryQueueId] BIGINT IDENTITY(1,1) NOT NULL,
+            [SymbolName] NVARCHAR(100) NOT NULL,
+            [QueueStatus] TINYINT NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_QueueStatus] DEFAULT (0),
+            [Priority] INT NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_Priority] DEFAULT (0),
+            [HistoryDays] SMALLINT NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_HistoryDays] DEFAULT (250),
+            [AttemptCount] SMALLINT NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_AttemptCount] DEFAULT (0),
+            [LastAttemptAtUtc] DATETIMEOFFSET(7) NULL,
+            [NextAttemptAtUtc] DATETIMEOFFSET(7) NULL,
+            [CompletedAtUtc] DATETIMEOFFSET(7) NULL,
+            [LastHttpStatusCode] INT NULL,
+            [LastApiResponseId] BIGINT NULL,
+            [LastError] NVARCHAR(2000) NULL,
+            [CreatedAtUtc] DATETIMEOFFSET(7) NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_CreatedAtUtc] DEFAULT (SYSUTCDATETIME()),
+            [UpdatedAtUtc] DATETIMEOFFSET(7) NOT NULL CONSTRAINT [DF_SymbolHistoryQueue_UpdatedAtUtc] DEFAULT (SYSUTCDATETIME()),
+            [RowVersion] ROWVERSION NOT NULL,
+            [InstanceCode] BIGINT NULL,
+            [FullName] NVARCHAR(300) NULL,
+            CONSTRAINT [PK_SymbolHistoryQueue] PRIMARY KEY CLUSTERED ([SymbolHistoryQueueId]),
+            CONSTRAINT [UQ_SymbolHistoryQueue_SymbolName] UNIQUE ([SymbolName]),
+            CONSTRAINT [CK_SymbolHistoryQueue_QueueStatus] CHECK ([QueueStatus] IN (0,1,2,3,4)),
+            CONSTRAINT [CK_SymbolHistoryQueue_HistoryDays] CHECK ([HistoryDays] BETWEEN 1 AND 250),
+            CONSTRAINT [CK_SymbolHistoryQueue_AttemptCount] CHECK ([AttemptCount] >= 0),
+            CONSTRAINT [FK_SymbolHistoryQueue_ApiResponse] FOREIGN KEY ([LastApiResponseId])
+                REFERENCES [Ingestion].[t_ApiResponse] ([ApiResponseId])
+        );
+
+        CREATE NONCLUSTERED INDEX [IX_SymbolHistoryQueue_ReadyToProcess]
+            ON [Ingestion].[t_SymbolHistoryQueue]
+            ([QueueStatus], [Priority] DESC, [NextAttemptAtUtc], [SymbolHistoryQueueId])
+            INCLUDE ([SymbolName], [HistoryDays], [AttemptCount], [InstanceCode], [FullName]);
+
+        CREATE UNIQUE NONCLUSTERED INDEX [UX_SymbolHistoryQueue_InstanceCode]
+            ON [Ingestion].[t_SymbolHistoryQueue] ([InstanceCode])
+            WHERE [InstanceCode] IS NOT NULL;
     END;
 
     COMMIT TRANSACTION;

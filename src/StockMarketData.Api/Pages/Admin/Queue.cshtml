@@ -1,0 +1,92 @@
+@page "/admin/queue"
+@model StockMarketData.Api.Pages.Admin.QueueModel
+@{
+    ViewData["Title"] = "صف نمادها";
+}
+
+<section class="page-title">
+    <div>
+        <h1>صف تاریخچه نمادها</h1>
+        <p>نمایش وضعیت دریافت تاریخچه هر نماد</p>
+    </div>
+    <a class="button" asp-page="/Admin/Index">بازگشت به داشبورد</a>
+</section>
+
+<section class="panel">
+    <form method="get" class="filters">
+        <input type="text" name="Search" value="@Model.Search" placeholder="جستجو در نام نماد یا نام کامل" />
+        <select asp-for="Status" asp-items="Model.StatusOptions">
+            <option value="">همه وضعیت‌ها</option>
+        </select>
+        <select asp-for="PageSize" asp-items="Model.PageSizeOptions"></select>
+        <button class="button primary" type="submit">اعمال فیلتر</button>
+    </form>
+
+    <div class="summary-line">
+        تعداد نتیجه: <strong>@Model.Result.TotalCount</strong>
+        | صفحه <strong>@Model.Result.PageNumber</strong> از <strong>@Model.Result.TotalPages</strong>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>شناسه</th>
+                    <th>نماد</th>
+                    <th>نام کامل</th>
+                    <th>Instance Code</th>
+                    <th>وضعیت</th>
+                    <th>روز</th>
+                    <th>تلاش</th>
+                    <th>HTTP</th>
+                    <th>آخرین تلاش</th>
+                    <th>خطا</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Result.Items.Count == 0)
+            {
+                <tr><td colspan="10" class="empty">رکوردی یافت نشد.</td></tr>
+            }
+            else
+            {
+                @foreach (var item in Model.Result.Items)
+                {
+                    <tr>
+                        <td>@item.SymbolHistoryQueueId</td>
+                        <td><strong>@item.SymbolName</strong></td>
+                        <td>@(item.FullName ?? "-")</td>
+                        <td>@(item.InstanceCode?.ToString() ?? "-")</td>
+                        <td><span class="status">@item.Status</span></td>
+                        <td>@item.HistoryDays</td>
+                        <td>@item.AttemptCount</td>
+                        <td>@(item.LastHttpStatusCode?.ToString() ?? "-")</td>
+                        <td>@(item.LastAttemptAtUtc.HasValue ? IranClock.ConvertToIran(item.LastAttemptAtUtc.Value).ToString("yyyy/MM/dd HH:mm") : "-")</td>
+                        <td class="error-cell">@(item.LastError ?? "-")</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="pagination">
+        @if (Model.Result.PageNumber > 1)
+        {
+            <a asp-page="/Admin/Queue"
+               asp-route-PageNumber="@(Model.Result.PageNumber - 1)"
+               asp-route-PageSize="@Model.PageSize"
+               asp-route-Status="@Model.Status"
+               asp-route-Search="@Model.Search">صفحه قبل</a>
+        }
+
+        @if (Model.Result.PageNumber < Model.Result.TotalPages)
+        {
+            <a asp-page="/Admin/Queue"
+               asp-route-PageNumber="@(Model.Result.PageNumber + 1)"
+               asp-route-PageSize="@Model.PageSize"
+               asp-route-Status="@Model.Status"
+               asp-route-Search="@Model.Search">صفحه بعد</a>
+        }
+    </div>
+</section>

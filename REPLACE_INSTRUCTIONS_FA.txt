@@ -1,10 +1,12 @@
-1) Visual Studio را کامل ببند.
-2) از E:\04-Repos\StockMarketData یک کپی پشتیبان بگیر.
-3) محتوای این ZIP را جایگزین محتوای همان پوشه کن.
-4) دیتابیس StockMarketData فعلی را تغییر نده و اسکریپت SQL را دوباره اجرا نکن.
-5) توکن قبلی باقی می‌ماند چون UserSecretsId تغییر نکرده است.
-6) StockMarketData.sln را باز کن.
-7) پروژه StockMarketData.Worker را Set as Startup Project کن.
-8) Build > Rebuild Solution را اجرا کن.
-9) با Ctrl+F5 اجرا کن.
-10) نتیجه را در Ingestion.t_SymbolSnapshot بررسی کن.
+1) Visual Studio را ببندید.
+2) پوشه فعلی E:\04-Repos\StockMarketData را به StockMarketData_Backup تغییر نام دهید.
+3) پوشه داخل ZIP را با نام StockMarketData در E:\04-Repos قرار دهید.
+4) StockMarketData.sln را باز کنید.
+5) StockMarketData.Api را Set as Startup Project کنید.
+6) Rebuild Solution را اجرا کنید.
+7) با Ctrl+F5 اجرا کنید.
+8) پنل: https://localhost:7243/admin
+9) در اولین اجرا روی «اجرای Pipeline روزانه» بزنید.
+
+توکن قبلی باقی می‌ماند، چون UserSecretsId پروژه Api با Worker یکسان شده است.
+دیتابیس فعلی حذف یا بازسازی نمی‌شود.

@@ -1,0 +1,171 @@
+@page "/admin"
+@model StockMarketData.Api.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = "داشبورد";
+    var quota = Model.Dashboard.Quota;
+    var queue = Model.Dashboard.QueueCounts;
+}
+
+<section class="page-title">
+    <div>
+        <h1>داشبورد دریافت اطلاعات</h1>
+        <p>وضعیت سهمیه، صف تاریخچه و آخرین اجراها</p>
+    </div>
+    <div class="date-box">
+        تاریخ سهمیه: <strong>@quota.UsageDate</strong>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.UiMessage))
+{
+    <div class="notice">@Model.UiMessage</div>
+}
+
+@if (Model.Operation.IsRunning)
+{
+    <div class="operation operation-running">
+        <strong>@Model.Operation.CurrentOperation</strong>
+        <span>در حال اجرا است. برای مشاهده نتیجه صفحه را Refresh کنید.</span>
+    </div>
+}
+else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
+{
+    <div class="operation @(Model.Operation.LastSucceeded == false ? "operation-error" : "operation-success")">
+        @Model.Operation.LastMessage
+    </div>
+}
+
+<section class="cards">
+    <article class="card">
+        <span>سقف داخلی امروز</span>
+        <strong>@quota.InternalRequestLimit</strong>
+        <small>سقف واقعی سرویس: @quota.MaximumRequestCount</small>
+    </article>
+    <article class="card">
+        <span>مصرف‌شده</span>
+        <strong>@quota.UsedRequestCount</strong>
+        <small>ناموفق: @quota.FailedRequestCount</small>
+    </article>
+    <article class="card card-accent">
+        <span>باقی‌مانده داخلی</span>
+        <strong>@quota.RemainingRequestCount</strong>
+        <small>رزروشده: @quota.ReservedRequestCount</small>
+    </article>
+    <article class="card">
+        <span>کل نمادهای صف</span>
+        <strong>@queue.Total</strong>
+        <small>تکمیل‌شده: @queue.Completed</small>
+    </article>
+    <article class="card">
+        <span>در انتظار</span>
+        <strong>@queue.Pending</strong>
+        <small>در حال پردازش: @queue.Processing</small>
+    </article>
+    <article class="card">
+        <span>پاسخ خام آماده Parse</span>
+        <strong>@Model.Dashboard.UnparsedHistoryResponseCount</strong>
+        <small>بدون مصرف سهمیه API</small>
+    </article>
+    <article class="card card-danger">
+        <span>نیازمند بررسی</span>
+        <strong>@(queue.RetryPending + queue.Failed)</strong>
+        <small>Retry: @queue.RetryPending | Failed: @queue.Failed</small>
+    </article>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>عملیات</h2>
+            <p>عملیات طولانی در پس‌زمینه اجرا می‌شوند و مرورگر را مسدود نمی‌کنند.</p>
+        </div>
+    </div>
+
+    <div class="actions">
+        <form method="post" asp-page-handler="DailyPipeline">
+            <button class="button primary" type="submit">اجرای Pipeline روزانه</button>
+        </form>
+        <form method="post" asp-page-handler="Symbols">
+            <button class="button" type="submit">دریافت نمادها + ساخت صف</button>
+        </form>
+        <form method="post" asp-page-handler="Indicators">
+            <button class="button" type="submit">دریافت اندیکاتورها</button>
+        </form>
+        <form method="post" asp-page-handler="SeedQueue">
+            <button class="button" type="submit">ساخت صف از Snapshot موجود</button>
+        </form>
+        <form method="post" asp-page-handler="ProcessQueue">
+            <button class="button success" type="submit">شروع پردازش تاریخچه</button>
+        </form>
+        <form method="post" asp-page-handler="ParseHistory">
+            <button class="button" type="submit">Parse پاسخ‌های خام تاریخچه</button>
+        </form>
+        <form method="post" asp-page-handler="RetryFailed">
+            <button class="button warning" type="submit">تلاش مجدد خطاها</button>
+        </form>
+        <form method="post" asp-page-handler="Stop">
+            <button class="button danger" type="submit">توقف عملیات</button>
+        </form>
+    </div>
+
+    <div class="hint">
+        Pipeline روزانه: نمادها را می‌گیرد، صف را به‌روزرسانی می‌کند، بعد از ساعت ۱۵ ایران اندیکاتورها را می‌گیرد و سپس تا سقف روزانه صف تاریخچه را پردازش می‌کند.
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <h2>آخرین اجراها</h2>
+        <a class="link" asp-page="/Admin/Queue">مشاهده صف نمادها</a>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>شناسه</th>
+                    <th>عملیات</th>
+                    <th>وضعیت</th>
+                    <th>تعداد درخواست</th>
+                    <th>شروع</th>
+                    <th>پایان</th>
+                    <th>خطا</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Dashboard.LatestRuns.Count == 0)
+            {
+                <tr><td colspan="7" class="empty">هنوز اجرای ثبت‌شده‌ای وجود ندارد.</td></tr>
+            }
+            else
+            {
+                @foreach (var run in Model.Dashboard.LatestRuns)
+                {
+                    var startIran = IranClock.ConvertToIran(run.StartedAtUtc);
+                    DateTimeOffset? finishIran = run.FinishedAtUtc.HasValue
+                        ? IranClock.ConvertToIran(run.FinishedAtUtc.Value)
+                        : null;
+                    <tr>
+                        <td>@run.SyncRunId</td>
+                        <td>@run.SyncType</td>
+                        <td><span class="status">@run.Status</span></td>
+                        <td>@run.RequestCount</td>
+                        <td>@startIran.ToString("yyyy/MM/dd HH:mm:ss")</td>
+                        <td>@(finishIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</td>
+                        <td class="error-cell">@(run.ErrorMessage ?? "-")</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.Operation.IsRunning)
+{
+    <script>
+        window.setTimeout(function () {
+            window.location.reload();
+        }, 5000);
+    </script>
+}

@@ -25,6 +25,8 @@ public sealed class ApiResponseConfiguration : IEntityTypeConfiguration<ApiRespo
             .HasForeignKey(x => x.SyncRunId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasIndex(x => new { x.ApiType, x.IsParsed, x.ApiResponseId })
+            .HasDatabaseName("IX_t_ApiResponse_ApiType_IsParsed_ApiResponseId");
         builder.HasIndex(x => new { x.ApiType, x.ResponseReceivedAtUtc });
         builder.HasIndex(x => x.ResponseHash);
     }

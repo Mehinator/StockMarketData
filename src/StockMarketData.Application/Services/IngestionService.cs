@@ -1,10 +1,10 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using StockMarketData.Application.Abstractions.External;
 using StockMarketData.Application.Abstractions.Persistence;
 using StockMarketData.Application.Models;
+using StockMarketData.Application.Utilities;
 using StockMarketData.Domain.Entities.Ingestion;
 using StockMarketData.Domain.Enums;
 
@@ -76,8 +76,12 @@ public sealed class IngestionService(
 
             requestAttempted = true;
             var apiCall = await clientCall(cancellationToken);
+            var isValidJson = IsValidJson(apiCall.ResponseBody);
 
-            await apiQuotaService.CommitAsync(reservation, !apiCall.IsSuccessStatusCode, cancellationToken);
+            await apiQuotaService.CommitAsync(
+                reservation,
+                !apiCall.IsSuccessStatusCode || !isValidJson,
+                cancellationToken);
             quotaFinalized = true;
 
             if (!apiCall.IsSuccessStatusCode)
@@ -87,14 +91,14 @@ public sealed class IngestionService(
                 return new IngestionResult(false, false, syncRunId, null, apiCall.StatusCode, error);
             }
 
-            if (!IsValidJson(apiCall.ResponseBody))
+            if (!isValidJson)
             {
                 const string error = "پاسخ وب‌سرویس JSON معتبر نیست و در جدول روزانه ذخیره نشد.";
                 await syncRunRepository.FailAsync(syncRunId.Value, error, 1, cancellationToken);
                 return new IngestionResult(false, false, syncRunId, null, apiCall.StatusCode, error);
             }
 
-            var (gregorianDate, persianDate) = GetIranDates(apiCall.ResponseReceivedAtUtc);
+            var (gregorianDate, persianDate) = IranClock.GetIranDates(apiCall.ResponseReceivedAtUtc);
             var storedRecordId = await saveSnapshot(
                 gregorianDate,
                 persianDate,
@@ -163,6 +167,8 @@ public sealed class IngestionService(
             requestAttempted = true;
             var apiCall = await clientCall(cancellationToken);
 
+            var isValidJson = IsValidJson(apiCall.ResponseBody);
+
             var apiResponse = new ApiResponse
             {
                 SyncRunId = syncRunId.Value,
@@ -175,16 +181,29 @@ public sealed class IngestionService(
                 ResponseHash = CalculateSha256(apiCall.ResponseBody),
                 ResponseBody = apiCall.ResponseBody,
                 IsParsed = false,
+                ParseError = apiCall.IsSuccessStatusCode && !isValidJson
+                    ? "پاسخ HTTP موفق بود، اما محتوای آن JSON معتبر نیست."
+                    : null,
                 CreatedAtUtc = DateTimeOffset.UtcNow
             };
 
             var apiResponseId = await apiResponseRepository.AddAsync(apiResponse, cancellationToken);
-            await apiQuotaService.CommitAsync(reservation, !apiCall.IsSuccessStatusCode, cancellationToken);
+            await apiQuotaService.CommitAsync(
+                reservation,
+                !apiCall.IsSuccessStatusCode || !isValidJson,
+                cancellationToken);
             quotaFinalized = true;
 
             if (!apiCall.IsSuccessStatusCode)
             {
                 var error = $"وب‌سرویس کد HTTP {apiCall.StatusCode} برگرداند.";
+                await syncRunRepository.FailAsync(syncRunId.Value, error, 1, cancellationToken);
+                return new IngestionResult(false, false, syncRunId, apiResponseId, apiCall.StatusCode, error);
+            }
+
+            if (!isValidJson)
+            {
+                const string error = "پاسخ تاریخچه JSON معتبر نیست.";
                 await syncRunRepository.FailAsync(syncRunId.Value, error, 1, cancellationToken);
                 return new IngestionResult(false, false, syncRunId, apiResponseId, apiCall.StatusCode, error);
             }
@@ -227,7 +246,7 @@ public sealed class IngestionService(
 
     private Task<QuotaReservation?> ReserveQuotaAsync(CancellationToken cancellationToken)
     {
-        var (usageDate, _) = GetIranDates(DateTimeOffset.UtcNow);
+        var (usageDate, _) = IranClock.GetIranDates(DateTimeOffset.UtcNow);
         return apiQuotaService.TryReserveAsync(usageDate, cancellationToken);
     }
 
@@ -281,36 +300,6 @@ public sealed class IngestionService(
         catch (JsonException)
         {
             return false;
-        }
-    }
-
-    private static (DateOnly GregorianDate, string PersianDate) GetIranDates(
-        DateTimeOffset utcDateTime)
-    {
-        var iranTimeZone = GetIranTimeZone();
-        var iranDateTime = TimeZoneInfo.ConvertTime(utcDateTime, iranTimeZone).DateTime;
-        var gregorianDate = DateOnly.FromDateTime(iranDateTime);
-
-        var persianCalendar = new PersianCalendar();
-        var persianDate = string.Format(
-            CultureInfo.InvariantCulture,
-            "{0:0000}/{1:00}/{2:00}",
-            persianCalendar.GetYear(iranDateTime),
-            persianCalendar.GetMonth(iranDateTime),
-            persianCalendar.GetDayOfMonth(iranDateTime));
-
-        return (gregorianDate, persianDate);
-    }
-
-    private static TimeZoneInfo GetIranTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Iran Standard Time");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
         }
     }
 

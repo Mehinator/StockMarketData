@@ -26,6 +26,10 @@ public sealed class SymbolHistoryConfiguration : IEntityTypeConfiguration<Symbol
         builder.HasOne(x => x.SyncRun).WithMany().HasForeignKey(x => x.SyncRunId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.ApiResponse).WithMany().HasForeignKey(x => x.ApiResponseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.ApiResponseId, x.SourceRowNumber }).IsUnique();
+        builder.HasIndex(x => new { x.InstrumentCode, x.TradeDateFa })
+            .IsUnique()
+            .HasDatabaseName("UX_t_SymbolHistory_InstrumentCode_TradeDateFa")
+            .HasFilter("[InstrumentCode] IS NOT NULL AND [TradeDateFa] IS NOT NULL");
         builder.HasIndex(x => new { x.InstrumentCode, x.TradeDate });
         builder.HasIndex(x => new { x.SymbolName, x.TradeDate });
     }

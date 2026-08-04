@@ -12,6 +12,7 @@ public sealed class StockMarketDbContext(DbContextOptions<StockMarketDbContext> 
     public DbSet<SymbolSnapshot> SymbolSnapshots => Set<SymbolSnapshot>();
     public DbSet<SymbolHistory> SymbolHistories => Set<SymbolHistory>();
     public DbSet<IndicatorSnapshot> IndicatorSnapshots => Set<IndicatorSnapshot>();
+    public DbSet<SymbolHistoryQueue> SymbolHistoryQueues => Set<SymbolHistoryQueue>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - مدیریت داده‌های بورس</title>
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topbar">
+        <div>
+            <strong>Stock Market Data</strong>
+            <span>پنل مدیریت دریافت اطلاعات</span>
+        </div>
+        <nav>
+            <a asp-page="/Admin/Index">داشبورد</a>
+            <a asp-page="/Admin/Queue">صف نمادها</a>
+            <a href="/health" target="_blank">سلامت سرویس</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        @RenderBody()
+    </main>
+
+    <footer class="footer">
+        این پنل فقط از سیستم محلی قابل دسترسی است. توکن وب‌سرویس در UI نمایش داده نمی‌شود.
+    </footer>
+</body>
+</html>

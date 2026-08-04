@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
-    <UserSecretsId>StockMarketData-Api-9d4211d3-e4ae-4604-bca7-4492c878af57</UserSecretsId>
+    <UserSecretsId>StockMarketData-Worker-7c587c7a-2383-44ab-a92c-82f675f80f1a</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

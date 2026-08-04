@@ -37,6 +37,10 @@ public static class DependencyInjection
         services.AddScoped<ISyncRunRepository, SyncRunRepository>();
         services.AddScoped<IApiResponseRepository, ApiResponseRepository>();
         services.AddScoped<IDailyJsonSnapshotRepository, DailyJsonSnapshotRepository>();
+        services.AddScoped<ISymbolSnapshotReader, SymbolSnapshotReader>();
+        services.AddScoped<ISymbolHistoryQueueRepository, SymbolHistoryQueueRepository>();
+        services.AddScoped<IHistoryParsingRepository, HistoryParsingRepository>();
+        services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
 
         services.AddHttpClient<IMarketDataClient, MarketDataClient>((serviceProvider, client) =>
         {

@@ -16,7 +16,8 @@ public sealed class IngestionWorker(
     {
         if (!_options.Enabled)
         {
-            logger.LogInformation("Worker غیرفعال است. برای اجرا Worker:Enabled را true کنید.");
+            logger.LogInformation(
+                "Worker غیرفعال است. عملیات را از پنل وب اجرا کنید یا Worker:Enabled را true کنید.");
 
             try
             {
@@ -32,53 +33,25 @@ public sealed class IngestionWorker(
 
         try
         {
-            switch (_options.Operation.Trim().ToLowerInvariant())
+            var operation = _options.Operation.Trim().ToLowerInvariant();
+
+            if (operation == "history")
             {
-                case "symbols":
-                    await LogResultAsync(await ExecuteInScopeAsync(
-                        service => service.ImportSymbolsDailyAsync(stoppingToken)));
-                    break;
+                await RunDirectHistoryAsync(stoppingToken);
+                return;
+            }
 
-                case "indicators":
-                    await LogResultAsync(await ExecuteInScopeAsync(
-                        service => service.ImportIndicatorsDailyAsync(stoppingToken)));
-                    break;
+            var result = await ExecuteOrchestrationInScopeAsync(
+                operation,
+                stoppingToken);
 
-                case "history":
-                    var symbols = _options.Symbols
-                        .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .Select(x => x.Trim())
-                        .Distinct(StringComparer.Ordinal)
-                        .ToArray();
-
-                    if (symbols.Length == 0)
-                    {
-                        throw new InvalidOperationException("برای عملیات History حداقل یک نماد در Worker:Symbols وارد کنید.");
-                    }
-
-                    foreach (var symbol in symbols)
-                    {
-                        stoppingToken.ThrowIfCancellationRequested();
-
-                        var result = await ExecuteInScopeAsync(
-                            service => service.ImportSymbolHistoryRawAsync(
-                                symbol,
-                                _options.HistoryDays,
-                                stoppingToken));
-
-                        await LogResultAsync(result);
-
-                        if (result.QuotaExceeded)
-                        {
-                            logger.LogWarning("به علت تکمیل سهمیه داخلی، پردازش نمادهای باقی‌مانده متوقف شد.");
-                            break;
-                        }
-                    }
-                    break;
-
-                default:
-                    throw new InvalidOperationException(
-                        "Worker:Operation فقط می‌تواند Symbols، Indicators یا History باشد.");
+            if (result.Succeeded)
+            {
+                logger.LogInformation("عملیات موفق بود. Message={Message}", result.Message);
+            }
+            else
+            {
+                logger.LogWarning("عملیات ناموفق بود. Message={Message}", result.Message);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -96,33 +69,82 @@ public sealed class IngestionWorker(
         }
     }
 
-    private async Task<IngestionResult> ExecuteInScopeAsync(
-        Func<IIngestionService, Task<IngestionResult>> action)
+    private async Task<OrchestrationResult> ExecuteOrchestrationInScopeAsync(
+        string operation,
+        CancellationToken cancellationToken)
     {
         await using var scope = serviceScopeFactory.CreateAsyncScope();
-        var ingestionService = scope.ServiceProvider.GetRequiredService<IIngestionService>();
-        return await action(ingestionService);
+        var service = scope.ServiceProvider
+            .GetRequiredService<IIngestionOrchestrationService>();
+
+        return operation switch
+        {
+            "symbols" or "symbolsandseed" =>
+                await service.ImportSymbolsAndSeedQueueAsync(cancellationToken),
+            "indicators" =>
+                await service.ImportIndicatorsAsync(cancellationToken),
+            "seedqueue" =>
+                await service.SeedQueueAsync(cancellationToken),
+            "processqueue" =>
+                await service.ProcessHistoryQueueAsync(cancellationToken),
+            "dailypipeline" =>
+                await service.RunDailyPipelineAsync(cancellationToken),
+            _ => throw new InvalidOperationException(
+                "Worker:Operation باید یکی از Symbols، Indicators، SeedQueue، ProcessQueue، DailyPipeline یا History باشد.")
+        };
     }
 
-    private Task LogResultAsync(IngestionResult result)
+    private async Task RunDirectHistoryAsync(CancellationToken cancellationToken)
+    {
+        var symbols = _options.Symbols
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (symbols.Length == 0)
+        {
+            throw new InvalidOperationException(
+                "برای عملیات History حداقل یک نماد در Worker:Symbols وارد کنید.");
+        }
+
+        foreach (var symbol in symbols)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await using var scope = serviceScopeFactory.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<IIngestionService>();
+            var result = await service.ImportSymbolHistoryRawAsync(
+                symbol,
+                _options.HistoryDays,
+                cancellationToken);
+
+            LogIngestionResult(result, symbol);
+
+            if (result.QuotaExceeded)
+            {
+                break;
+            }
+        }
+    }
+
+    private void LogIngestionResult(IngestionResult result, string symbol)
     {
         if (result.Succeeded)
         {
             logger.LogInformation(
-                "عملیات موفق بود. SyncRunId={SyncRunId}, StoredRecordId={StoredRecordId}, StatusCode={StatusCode}",
+                "تاریخچه {Symbol} با موفقیت دریافت شد. SyncRunId={SyncRunId}, ApiResponseId={ApiResponseId}",
+                symbol,
                 result.SyncRunId,
-                result.StoredRecordId,
-                result.HttpStatusCode);
+                result.StoredRecordId);
         }
         else
         {
             logger.LogWarning(
-                "عملیات ناموفق بود. QuotaExceeded={QuotaExceeded}, SyncRunId={SyncRunId}, Message={Message}",
+                "دریافت تاریخچه {Symbol} ناموفق بود. QuotaExceeded={QuotaExceeded}, Message={Message}",
+                symbol,
                 result.QuotaExceeded,
-                result.SyncRunId,
                 result.Message);
         }
-
-        return Task.CompletedTask;
     }
 }
