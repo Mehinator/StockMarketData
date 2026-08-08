@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<ISymbolHistoryQueueRepository, SymbolHistoryQueueRepository>();
         services.AddScoped<IHistoryParsingRepository, HistoryParsingRepository>();
         services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
+        services.AddScoped<ISchedulerMonitoringRepository, SchedulerMonitoringRepository>();
 
         services.AddHttpClient<IMarketDataClient, MarketDataClient>((serviceProvider, client) =>
         {

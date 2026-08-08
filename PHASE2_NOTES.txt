@@ -1,0 +1,15 @@
+StockMarketData - Quartz Dashboard Monitoring Phase 2
+
+This patch:
+- Adds Worker heartbeat updates to Ingestion.t_WorkerHeartbeat.
+- Adds Quartz job status updates to Ingestion.t_ScheduledJobStatus.
+- Shows Worker / Quartz / next-run / heartbeat status in the admin dashboard.
+- Removes registration of the old DailySchedulerBackgroundService from the API.
+- Does not change the existing database schema.
+- Does not modify queue/history/snapshot data from the monitoring component.
+
+After applying, run:
+  dotnet restore .\StockMarketData.sln --force-evaluate
+  dotnet build .\StockMarketData.sln
+
+Do not run the Worker until the build succeeds.

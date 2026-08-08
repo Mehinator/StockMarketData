@@ -5,4 +5,5 @@ public sealed record AdminDashboardSnapshot(
     QueueStatusCounts QueueCounts,
     int UnparsedHistoryResponseCount,
     IReadOnlyList<SyncRunSummary> LatestRuns,
+    SchedulerMonitoringSnapshot Monitoring,
     DateTimeOffset GeneratedAtIran);

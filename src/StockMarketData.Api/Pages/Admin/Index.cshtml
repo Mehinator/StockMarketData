@@ -4,12 +4,59 @@
     ViewData["Title"] = "داشبورد";
     var quota = Model.Dashboard.Quota;
     var queue = Model.Dashboard.QueueCounts;
+    var monitoring = Model.Dashboard.Monitoring;
+    var worker = monitoring.Worker;
+    var job = monitoring.Jobs.FirstOrDefault(x => x.JobName == "DailyMarketPipelineJob");
+
+    var workerStatusText = worker is null
+        ? "ثبت نشده"
+        : worker.IsOnline
+            ? "Online"
+            : "Offline";
+
+    var workerStatusClass = worker?.IsOnline == true
+        ? "monitor-good"
+        : "monitor-bad";
+
+    var quartzStatusText = worker?.IsOnline == true && job is not null
+        ? "Running"
+        : "Stopped";
+
+    var quartzStatusClass = worker?.IsOnline == true && job is not null
+        ? "monitor-good"
+        : "monitor-bad";
+
+    var jobStatusText = job?.Status switch
+    {
+        ScheduledJobRuntimeStatus.Scheduled => "زمان‌بندی‌شده",
+        ScheduledJobRuntimeStatus.Running => "در حال اجرا",
+        ScheduledJobRuntimeStatus.Success => "موفق",
+        ScheduledJobRuntimeStatus.Failed => "ناموفق",
+        ScheduledJobRuntimeStatus.Paused => "متوقف",
+        _ => "نامشخص"
+    };
+
+    DateTimeOffset? nextRunIran = job is not null && job.NextFireTimeUtc.HasValue
+        ? IranClock.ConvertToIran(job.NextFireTimeUtc.Value)
+        : null;
+
+    DateTimeOffset? lastHeartbeatIran = worker is not null
+        ? IranClock.ConvertToIran(worker.LastHeartbeatAtUtc)
+        : null;
+
+    DateTimeOffset? lastStartedIran = job is not null && job.LastStartedAtUtc.HasValue
+        ? IranClock.ConvertToIran(job.LastStartedAtUtc.Value)
+        : null;
+
+    DateTimeOffset? lastFinishedIran = job is not null && job.LastFinishedAtUtc.HasValue
+        ? IranClock.ConvertToIran(job.LastFinishedAtUtc.Value)
+        : null;
 }
 
 <section class="page-title">
     <div>
         <h1>داشبورد دریافت اطلاعات</h1>
-        <p>وضعیت سهمیه، صف تاریخچه و آخرین اجراها</p>
+        <p>وضعیت سهمیه، Worker، Quartz، صف تاریخچه و آخرین اجراها</p>
     </div>
     <div class="date-box">
         تاریخ سهمیه: <strong>@quota.UsageDate</strong>
@@ -32,6 +79,73 @@ else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
 {
     <div class="operation @(Model.Operation.LastSucceeded == false ? "operation-error" : "operation-success")">
         @Model.Operation.LastMessage
+    </div>
+}
+
+<section class="monitor-grid">
+    <article class="monitor-card">
+        <span>Worker Service</span>
+        <strong class="@workerStatusClass">
+            <i class="monitor-dot"></i>@workerStatusText
+        </strong>
+        <small>@(worker is null ? "Heartbeat ثبت نشده" : $"{worker.MachineName} | PID: {worker.ProcessId?.ToString() ?? "-"}")</small>
+    </article>
+
+    <article class="monitor-card">
+        <span>Quartz Scheduler</span>
+        <strong class="@quartzStatusClass">
+            <i class="monitor-dot"></i>@quartzStatusText
+        </strong>
+        <small>@(job?.SchedulerName ?? "Scheduler هنوز ثبت نشده")</small>
+    </article>
+
+    <article class="monitor-card">
+        <span>Job اصلی</span>
+        <strong>@jobStatusText</strong>
+        <small>@(job?.JobName ?? "DailyMarketPipelineJob")</small>
+    </article>
+
+    <article class="monitor-card">
+        <span>اجرای بعدی</span>
+        <strong class="monitor-time">@(nextRunIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
+        <small>@(job is null ? "-" : $"{job.CronExpression ?? "-"} | {job.TimeZoneId ?? "-"}")</small>
+    </article>
+
+    <article class="monitor-card">
+        <span>آخرین Heartbeat</span>
+        <strong class="monitor-time">@(lastHeartbeatIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
+        <small>نسخه: @(worker?.Version ?? "-")</small>
+    </article>
+
+    <article class="monitor-card">
+        <span>آخرین اجرای Quartz</span>
+        <strong class="monitor-time">@(lastFinishedIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? lastStartedIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
+        <small>
+            @if (job?.LastDurationMilliseconds is long duration)
+            {
+                <text>مدت: @TimeSpan.FromMilliseconds(duration).ToString(@"hh\:mm\:ss")</text>
+            }
+            else
+            {
+                <text>هنوز اجرا نشده</text>
+            }
+        </small>
+    </article>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(worker?.LastError))
+{
+    <div class="operation operation-error">
+        <strong>آخرین خطای Worker</strong>
+        <span>@worker.LastError</span>
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(job?.LastError))
+{
+    <div class="operation operation-error">
+        <strong>آخرین خطای Quartz Job</strong>
+        <span>@job.LastError</span>
     </div>
 }
 
@@ -76,8 +190,26 @@ else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
 <section class="panel">
     <div class="panel-header">
         <div>
+            <h2>زمان‌بندی Quartz</h2>
+            <p>زمان‌بندی خودکار فقط داخل Worker اجرا می‌شود و دیگر به عمر IIS وابسته نیست.</p>
+        </div>
+    </div>
+
+    <div class="scheduler-details">
+        <div><span>Scheduler</span><strong>@(job?.SchedulerName ?? "-")</strong></div>
+        <div><span>Job</span><strong>@(job?.JobName ?? "-")</strong></div>
+        <div><span>Trigger</span><strong>@(job?.TriggerName ?? "-")</strong></div>
+        <div><span>Cron</span><strong>@(job?.CronExpression ?? "-")</strong></div>
+        <div><span>TimeZone</span><strong>@(job?.TimeZoneId ?? "-")</strong></div>
+        <div><span>آخرین نتیجه</span><strong>@(job?.LastResult ?? jobStatusText)</strong></div>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
             <h2>عملیات</h2>
-            <p>عملیات طولانی در پس‌زمینه اجرا می‌شوند و مرورگر را مسدود نمی‌کنند.</p>
+            <p>عملیات دستی فعلاً در پس‌زمینه API اجرا می‌شوند؛ زمان‌بندی خودکار فقط با Quartz است.</p>
         </div>
     </div>
 
@@ -109,7 +241,7 @@ else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
     </div>
 
     <div class="hint">
-        Pipeline روزانه: نمادها را می‌گیرد، صف را به‌روزرسانی می‌کند، بعد از ساعت ۱۵ ایران اندیکاتورها را می‌گیرد و سپس تا سقف روزانه صف تاریخچه را پردازش می‌کند.
+        Pipeline روزانه Quartz: نمادها را می‌گیرد، صف را به‌روزرسانی می‌کند، بعد از ساعت ۱۵ ایران اندیکاتورها را می‌گیرد و سپس تا سقف امن روزانه صف تاریخچه را پردازش می‌کند.
     </div>
 </section>
 
@@ -161,11 +293,8 @@ else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
     </div>
 </section>
 
-@if (Model.Operation.IsRunning)
-{
-    <script>
-        window.setTimeout(function () {
-            window.location.reload();
-        }, 5000);
-    </script>
-}
+<script>
+    window.setTimeout(function () {
+        window.location.reload();
+    }, @(Model.Operation.IsRunning ? 5000 : 30000));
+</script>

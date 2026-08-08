@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Options;
 using StockMarketData.Application.Abstractions.Persistence;
 using StockMarketData.Application.Models;
+using StockMarketData.Application.Options;
 using StockMarketData.Application.Utilities;
 using StockMarketData.Domain.Enums;
 
@@ -8,25 +10,37 @@ namespace StockMarketData.Application.Services;
 public sealed class AdminDashboardService(
     IAdminDashboardRepository dashboardRepository,
     ISymbolHistoryQueueRepository queueRepository,
-    IHistoryParsingRepository historyParsingRepository) : IAdminDashboardService
+    IHistoryParsingRepository historyParsingRepository,
+    ISchedulerMonitoringRepository schedulerMonitoringRepository,
+    IOptions<MonitoringOptions> monitoringOptions) : IAdminDashboardService
 {
+    private readonly MonitoringOptions _monitoringOptions = monitoringOptions.Value;
+
     public async Task<AdminDashboardSnapshot> GetDashboardAsync(
         CancellationToken cancellationToken)
     {
+        _monitoringOptions.Validate();
+
         var iranNow = IranClock.GetIranNow();
+        var utcNow = DateTimeOffset.UtcNow;
         var usageDate = DateOnly.FromDateTime(iranNow.DateTime);
 
-        // هر سه Repository از یک DbContext Scoped استفاده می‌کنند؛ اجرای هم‌زمان روی DbContext مجاز نیست.
+        // Repositoryها از یک DbContext Scoped استفاده می‌کنند؛ اجرای هم‌زمان روی DbContext مجاز نیست.
         var quota = await dashboardRepository.GetQuotaStatusAsync(usageDate, cancellationToken);
         var counts = await queueRepository.GetCountsAsync(cancellationToken);
         var unparsedCount = await historyParsingRepository.GetPendingCountAsync(cancellationToken);
         var runs = await dashboardRepository.GetLatestRunsAsync(12, cancellationToken);
+        var monitoring = await schedulerMonitoringRepository.GetSnapshotAsync(
+            utcNow,
+            TimeSpan.FromSeconds(_monitoringOptions.OfflineAfterSeconds),
+            cancellationToken);
 
         return new AdminDashboardSnapshot(
             quota,
             counts,
             unparsedCount,
             runs,
+            monitoring,
             iranNow);
     }
 

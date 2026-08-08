@@ -10,9 +10,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<ManualIngestionOptions>(
     builder.Configuration.GetSection(ManualIngestionOptions.SectionName));
-builder.Services.Configure<DailySchedulerOptions>(
-    builder.Configuration.GetSection(DailySchedulerOptions.SectionName));
-
 builder.Services
     .AddApplication(builder.Configuration)
     .AddInfrastructure(builder.Configuration);
@@ -25,7 +22,6 @@ builder.Services.AddSingleton<AdminOperationQueue>();
 builder.Services.AddSingleton<IAdminOperationDispatcher>(serviceProvider =>
     serviceProvider.GetRequiredService<AdminOperationQueue>());
 builder.Services.AddHostedService<AdminOperationBackgroundService>();
-builder.Services.AddHostedService<DailySchedulerBackgroundService>();
 
 var app = builder.Build();
 

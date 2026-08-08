@@ -15,6 +15,8 @@ public static class DependencyInjection
             configuration.GetSection(QueueProcessingOptions.SectionName));
         services.Configure<HistoryParsingOptions>(
             configuration.GetSection(HistoryParsingOptions.SectionName));
+        services.Configure<MonitoringOptions>(
+            configuration.GetSection(MonitoringOptions.SectionName));
 
         services.AddScoped<IIngestionService, IngestionService>();
         services.AddScoped<ISymbolQueueSeeder, SymbolQueueSeeder>();
