@@ -40,6 +40,18 @@ public sealed class MarketDataClient(
             },
             cancellationToken);
 
+    public Task<ApiCallResult> GetMarketDayAsync(
+        string marketDateFa,
+        CancellationToken cancellationToken) =>
+        SendAsync(
+            new Dictionary<string, string?>
+            {
+                ["all"] = null,
+                ["type"] = "0",
+                ["time"] = marketDateFa
+            },
+            cancellationToken);
+
     private async Task<ApiCallResult> SendAsync(
         IReadOnlyDictionary<string, string?> parameters,
         CancellationToken cancellationToken)

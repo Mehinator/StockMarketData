@@ -1,0 +1,15 @@
+StockMarketData - Date-Based Market Ingestion Patch
+
+Main changes:
+- New primary ingestion endpoint: all&type=0&time=<PersianDate>
+- New MarketDay queue and DailySymbolMarketData EF mappings
+- New raw-response parser for daily all-symbol market snapshots
+- Main DailyPipeline now uses date-based market ingestion
+- Dashboard simplified around data completeness and one-click sync
+- Legacy symbol->250-days flow remains available only under technical details
+- Database Bootstrap includes the two already-approved new tables
+- Thursday/Friday are skipped automatically
+- Additional official closed dates can be configured in MarketDayProcessing:ClosedDatesFa
+- Current-day data is not requested before 15:10 Iran by default
+
+No additional schema changes beyond the two approved tables.

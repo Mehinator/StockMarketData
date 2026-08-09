@@ -4,18 +4,18 @@ namespace StockMarketData.Api.Admin;
 
 public sealed class AdminOperationQueue : IAdminOperationDispatcher
 {
-    private readonly Channel<AdminOperationType> _channel =
-        Channel.CreateBounded<AdminOperationType>(new BoundedChannelOptions(20)
+    private readonly Channel<AdminOperationRequest> _channel =
+        Channel.CreateBounded<AdminOperationRequest>(new BoundedChannelOptions(20)
         {
             SingleReader = true,
             SingleWriter = false,
             FullMode = BoundedChannelFullMode.Wait
         });
 
-    public bool TryEnqueue(AdminOperationType operationType) =>
-        _channel.Writer.TryWrite(operationType);
+    public bool TryEnqueue(AdminOperationRequest operation) =>
+        _channel.Writer.TryWrite(operation);
 
-    public IAsyncEnumerable<AdminOperationType> ReadAllAsync(
+    public IAsyncEnumerable<AdminOperationRequest> ReadAllAsync(
         CancellationToken cancellationToken) =>
         _channel.Reader.ReadAllAsync(cancellationToken);
 }

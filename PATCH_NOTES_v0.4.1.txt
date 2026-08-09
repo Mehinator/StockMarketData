@@ -1,0 +1,11 @@
+StockMarketData v0.4.1 - Bootstrap runtime fix
+
+Fix:
+- 003_DateBasedMarket.sql: delimit reserved T-SQL keyword ROWCOUNT when used as a SELECT alias.
+- Changed: SUM(p.rows) AS RowCount
+- To:      SUM(p.rows) AS [RowCount]
+
+Scope:
+- One SQL bootstrap resource only.
+- No table/schema/data changes.
+- No DROP/DELETE/UPDATE/INSERT/ALTER statements added.

@@ -10,9 +10,9 @@ public sealed class AdminOperationBackgroundService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var operation in queue.ReadAllAsync(stoppingToken))
+        await foreach (var request in queue.ReadAllAsync(stoppingToken))
         {
-            var title = GetTitle(operation);
+            var title = GetTitle(request);
             var operationToken = state.Start(title, stoppingToken);
 
             try
@@ -21,7 +21,7 @@ public sealed class AdminOperationBackgroundService(
                 var orchestrator = scope.ServiceProvider
                     .GetRequiredService<IIngestionOrchestrationService>();
 
-                if (operation == AdminOperationType.RetryFailed)
+                if (request.OperationType == AdminOperationType.RetryFailed)
                 {
                     var processor = scope.ServiceProvider
                         .GetRequiredService<IHistoryQueueProcessor>();
@@ -30,8 +30,15 @@ public sealed class AdminOperationBackgroundService(
                     continue;
                 }
 
-                var result = operation switch
+                var result = request.OperationType switch
                 {
+                    AdminOperationType.SyncMarketRange =>
+                        await orchestrator.SyncMarketRangeAsync(
+                            request.FromDateFa ?? string.Empty,
+                            request.ToDateFa ?? string.Empty,
+                            operationToken),
+                    AdminOperationType.SyncMarketThroughToday =>
+                        await orchestrator.SyncMarketThroughTodayAsync(operationToken),
                     AdminOperationType.SymbolsAndSeed =>
                         await orchestrator.ImportSymbolsAndSeedQueueAsync(operationToken),
                     AdminOperationType.Indicators =>
@@ -60,21 +67,24 @@ public sealed class AdminOperationBackgroundService(
             }
             catch (Exception exception)
             {
-                logger.LogError(exception, "عملیات پنل {Operation} با خطا متوقف شد.", operation);
+                logger.LogError(exception, "عملیات پنل {Operation} با خطا متوقف شد.", request.OperationType);
                 state.Complete(false, exception.Message);
             }
         }
     }
 
-    private static string GetTitle(AdminOperationType operationType) => operationType switch
+    private static string GetTitle(AdminOperationRequest request) => request.OperationType switch
     {
-        AdminOperationType.SymbolsAndSeed => "دریافت نمادها و ساخت صف",
-        AdminOperationType.Indicators => "دریافت اندیکاتورها",
-        AdminOperationType.SeedQueue => "بازسازی صف از Snapshot",
-        AdminOperationType.ProcessHistoryQueue => "پردازش تاریخچه صف",
-        AdminOperationType.ParseHistory => "Parse پاسخ‌های خام تاریخچه",
+        AdminOperationType.SyncMarketRange =>
+            $"همگام‌سازی بازار {request.FromDateFa} تا {request.ToDateFa}",
+        AdminOperationType.SyncMarketThroughToday => "همگام‌سازی داده‌های بازار تا امروز",
+        AdminOperationType.SymbolsAndSeed => "دریافت نمادها و ساخت صف قدیمی",
+        AdminOperationType.Indicators => "دریافت اندیکاتورهای SourceArena",
+        AdminOperationType.SeedQueue => "بازسازی صف قدیمی از Snapshot",
+        AdminOperationType.ProcessHistoryQueue => "پردازش تاریخچه قدیمی نمادها",
+        AdminOperationType.ParseHistory => "Parse پاسخ‌های خام تاریخچه قدیمی",
         AdminOperationType.DailyPipeline => "Pipeline روزانه",
-        AdminOperationType.RetryFailed => "بازگرداندن خطاها به صف",
-        _ => operationType.ToString()
+        AdminOperationType.RetryFailed => "بازگرداندن خطاهای صف قدیمی",
+        _ => request.OperationType.ToString()
     };
 }

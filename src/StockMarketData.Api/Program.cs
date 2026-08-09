@@ -25,6 +25,9 @@ builder.Services.AddHostedService<AdminOperationBackgroundService>();
 
 var app = builder.Build();
 
+// Initialize the database before any request can reach repositories.
+await app.Services.InitializeStockMarketDatabaseAsync();
+
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 

@@ -1,0 +1,125 @@
+@page "/admin/calendar"
+@model StockMarketData.Api.Pages.Admin.CalendarModel
+@{
+    ViewData["Title"] = "تقویم ایران";
+}
+
+<section class="page-title calendar-title">
+    <div>
+        <h1>تقویم رسمی ایران و مناسبت‌ها</h1>
+        <p>تعطیلی بازار فقط از تعطیلی رسمی، پنجشنبه/جمعه یا تعطیلی دستی بازار نتیجه می‌شود.</p>
+    </div>
+    <div class="calendar-source @(Model.CalendarSourceAvailable ? "monitor-good" : "monitor-warn")">
+        @(Model.CalendarSourceAvailable ? "تقویم رسمی آفلاین فعال" : "تقویم رسمی این سال موجود نیست")
+    </div>
+</section>
+
+<section class="panel calendar-toolbar">
+    <a class="button" asp-page="/Admin/Calendar" asp-route-year="@Model.PreviousYear" asp-route-month="@Model.PreviousMonth">ماه قبل</a>
+
+    <form method="get" class="calendar-jump">
+        <label>
+            <span>سال</span>
+            <input type="number" name="year" min="1" max="3000" value="@Model.SelectedYear" />
+        </label>
+        <label>
+            <span>ماه</span>
+            <select name="month">
+                @for (var month = 1; month <= 12; month++)
+                {
+                    if (month == Model.SelectedMonth)
+                    {
+                        <option value="@month" selected>@month</option>
+                    }
+                    else
+                    {
+                        <option value="@month">@month</option>
+                    }
+                }
+            </select>
+        </label>
+        <button class="button primary" type="submit">نمایش</button>
+    </form>
+
+    <a class="button" asp-page="/Admin/Calendar" asp-route-year="@Model.NextYear" asp-route-month="@Model.NextMonth">ماه بعد</a>
+</section>
+
+<section class="panel">
+    <div class="calendar-month-heading">
+        <div>
+            <h2>@Model.SelectedMonthName @Model.SelectedYear</h2>
+            <small class="calendar-official-source">@Model.CalendarSourceTitle</small>
+        </div>
+        <div class="calendar-legend">
+            <span class="legend-item legend-holiday">تعطیل رسمی</span>
+            <span class="legend-item legend-market">تعطیل بازار</span>
+            <span class="legend-item legend-event">مناسبت</span>
+        </div>
+    </div>
+
+    @if (!Model.CalendarSourceAvailable)
+    {
+        <div class="notice">
+            داده رسمی این سال داخل نسخه فعلی برنامه ثبت نشده است. برای جلوگیری از تعطیل‌کردن اشتباه یک روز کاری، موتور Sync در این سال فقط پنجشنبه/جمعه و ClosedDatesFa را بدون Request می‌بندد.
+        </div>
+    }
+
+    <div class="calendar-weekdays" aria-hidden="true">
+        <strong>شنبه</strong><strong>یکشنبه</strong><strong>دوشنبه</strong><strong>سه‌شنبه</strong><strong>چهارشنبه</strong><strong>پنجشنبه</strong><strong>جمعه</strong>
+    </div>
+
+    <div class="calendar-grid">
+        @for (var blank = 0; blank < Model.LeadingBlankCount; blank++)
+        {
+            <div class="calendar-day calendar-blank"></div>
+        }
+
+        @foreach (var day in Model.Days)
+        {
+            var cssClass = day.IsMarketClosed ? "calendar-closed" : day.Events.Count > 0 ? "calendar-has-event" : string.Empty;
+            <article class="calendar-day @cssClass">
+                <div class="calendar-day-head">
+                    <strong>@day.PersianDay</strong>
+                    <span>@day.WeekdayName</span>
+                </div>
+                <small class="calendar-gregorian" dir="ltr">@day.GregorianDate.ToString("yyyy-MM-dd")</small>
+                @if (!string.IsNullOrWhiteSpace(day.HijriDateText))
+                {
+                    <small class="calendar-hijri">@day.HijriDateText</small>
+                }
+
+                <div class="calendar-badges">
+                    @if (day.IsOfficialHoliday)
+                    {
+                        <span class="calendar-badge holiday">تعطیل رسمی</span>
+                    }
+                    @if (day.IsMarketWeekend && !day.IsOfficialHoliday)
+                    {
+                        <span class="calendar-badge market">تعطیل بازار</span>
+                    }
+                    @if (day.IsManualMarketClosure)
+                    {
+                        <span class="calendar-badge manual">تعطیلی دستی بازار</span>
+                    }
+                </div>
+
+                @if (day.Events.Count > 0)
+                {
+                    <ul class="calendar-events">
+                        @foreach (var item in day.Events)
+                        {
+                            <li>@item</li>
+                        }
+                    </ul>
+                }
+            </article>
+        }
+    </div>
+</section>
+
+<section class="hint calendar-rule">
+    <strong>قاعده v0.5.0:</strong>
+    تعطیلات رسمی ۱۴۰۴ و ۱۴۰۵ به‌صورت آفلاین از نسخه‌های نهایی تقویم رسمی کشور ثبت شده‌اند. مناسبت‌های تفصیلی ۱۴۰۵ نیز داخل برنامه است.
+    در ۱۴۰۴، ۲ شهریور = ۳۰ صفر و ۳ شهریور = ۱ ربیع‌الاول است؛ اما در ۱۴۰۵، ۲۲ مرداد = ۲۹ صفر و ۲۳ مرداد = ۱ ربیع‌الاول است.
+    بنابراین برنامه طول ماه قمری را بین سال‌ها ثابت فرض نمی‌کند.
+</section>

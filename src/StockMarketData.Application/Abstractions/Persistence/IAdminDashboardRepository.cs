@@ -11,4 +11,7 @@ public interface IAdminDashboardRepository
     Task<IReadOnlyList<SyncRunSummary>> GetLatestRunsAsync(
         int count,
         CancellationToken cancellationToken);
+
+    Task<MarketDataOverview> GetMarketDataOverviewAsync(
+        CancellationToken cancellationToken);
 }

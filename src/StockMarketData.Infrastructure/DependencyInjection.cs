@@ -8,6 +8,7 @@ using StockMarketData.Application.Abstractions.Persistence;
 using StockMarketData.Infrastructure.External;
 using StockMarketData.Infrastructure.Options;
 using StockMarketData.Infrastructure.Persistence;
+using StockMarketData.Infrastructure.Persistence.Bootstrap;
 using StockMarketData.Infrastructure.Persistence.Repositories;
 
 namespace StockMarketData.Infrastructure;
@@ -25,6 +26,10 @@ public static class DependencyInjection
             configuration.GetSection(MarketDataProviderOptions.SectionName));
         services.Configure<ApiQuotaOptions>(
             configuration.GetSection(ApiQuotaOptions.SectionName));
+        services.Configure<DatabaseBootstrapOptions>(
+            configuration.GetSection(DatabaseBootstrapOptions.SectionName));
+
+        services.AddSingleton<DatabaseBootstrapper>();
 
         services.AddDbContext<StockMarketDbContext>(options =>
             options.UseSqlServer(connectionString, sqlOptions =>
@@ -40,6 +45,9 @@ public static class DependencyInjection
         services.AddScoped<ISymbolSnapshotReader, SymbolSnapshotReader>();
         services.AddScoped<ISymbolHistoryQueueRepository, SymbolHistoryQueueRepository>();
         services.AddScoped<IHistoryParsingRepository, HistoryParsingRepository>();
+        services.AddScoped<IMarketDayQueueRepository, MarketDayQueueRepository>();
+        services.AddScoped<IMarketDayDataRepository, MarketDayDataRepository>();
+        services.AddScoped<IPatternDataRepository, PatternDataRepository>();
         services.AddScoped<IAdminDashboardRepository, AdminDashboardRepository>();
         services.AddScoped<ISchedulerMonitoringRepository, SchedulerMonitoringRepository>();
 
@@ -51,10 +59,14 @@ public static class DependencyInjection
 
             client.BaseAddress = new Uri(providerOptions.BaseUrl, UriKind.Absolute);
             client.Timeout = TimeSpan.FromSeconds(providerOptions.RequestTimeoutSeconds);
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("StockMarketData/1.0");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("StockMarketData/0.5.0");
         });
 
-        // چون توکن در QueryString ارسال می‌شود، لاگ پیش‌فرض HttpClient کاملاً خاموش است.
+        // v0.5.0: تقویم رسمی 1404 و 1405 به صورت آفلاین از نسخه‌های نهایی مرکز تقویم دانشگاه تهران.
+        // سرویس‌های تقویم شخص ثالث در تصمیم تعطیلی بازار دخالت ندارند.
+        services.AddSingleton<IIranCalendarProvider, OfficialIranCalendarProvider>();
+
+        // چون توکن SourceArena در QueryString ارسال می‌شود، لاگ پیش‌فرض HttpClient خاموش است.
         services.AddLogging(logging =>
             logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None));
 

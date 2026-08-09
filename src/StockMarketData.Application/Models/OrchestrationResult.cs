@@ -7,4 +7,5 @@ public sealed record OrchestrationResult(
     QueueSeedResult? QueueSeedResult = null,
     IngestionResult? IndicatorsResult = null,
     QueueProcessingResult? QueueProcessingResult = null,
-    HistoryParseResult? HistoryParseResult = null);
+    HistoryParseResult? HistoryParseResult = null,
+    MarketDaySyncResult? MarketDaySyncResult = null);

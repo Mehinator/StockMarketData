@@ -37,6 +37,18 @@ public static class PersianDateParser
         }
     }
 
+
+    public static string Format(DateOnly value)
+    {
+        var dateTime = value.ToDateTime(TimeOnly.MinValue);
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "{0:0000}/{1:00}/{2:00}",
+            Calendar.GetYear(dateTime),
+            Calendar.GetMonth(dateTime),
+            Calendar.GetDayOfMonth(dateTime));
+    }
+
     public static string Normalize(string value)
     {
         if (!TryParseParts(value, out var year, out var month, out var day))

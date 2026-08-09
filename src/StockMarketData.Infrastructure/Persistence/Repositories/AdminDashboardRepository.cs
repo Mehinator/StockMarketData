@@ -60,6 +60,59 @@ public sealed class AdminDashboardRepository(
             .ToArray();
     }
 
+
+    public async Task<MarketDataOverview> GetMarketDataOverviewAsync(
+        CancellationToken cancellationToken)
+    {
+        var queueCounts = await dbContext.MarketDayQueues
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Tracked = g.Count(),
+                Pending = g.Count(x => x.QueueStatus == MarketDayQueueStatus.Pending),
+                Processing = g.Count(x => x.QueueStatus == MarketDayQueueStatus.Processing),
+                Completed = g.Count(x => x.QueueStatus == MarketDayQueueStatus.Completed),
+                Closed = g.Count(x => x.QueueStatus == MarketDayQueueStatus.Closed),
+                RetryPending = g.Count(x => x.QueueStatus == MarketDayQueueStatus.RetryPending),
+                Failed = g.Count(x => x.QueueStatus == MarketDayQueueStatus.Failed)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var firstCompleted = await dbContext.MarketDayQueues
+            .AsNoTracking()
+            .Where(x => x.QueueStatus == MarketDayQueueStatus.Completed)
+            .OrderBy(x => x.MarketDate)
+            .Select(x => new { x.MarketDate, x.MarketDateFa, x.ReceivedRowCount })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var lastCompleted = await dbContext.MarketDayQueues
+            .AsNoTracking()
+            .Where(x => x.QueueStatus == MarketDayQueueStatus.Completed)
+            .OrderByDescending(x => x.MarketDate)
+            .Select(x => new { x.MarketDate, x.MarketDateFa, x.ReceivedRowCount })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var rowCount = await dbContext.DailySymbolMarketData
+            .AsNoTracking()
+            .LongCountAsync(cancellationToken);
+
+        return new MarketDataOverview(
+            rowCount,
+            queueCounts?.Tracked ?? 0,
+            queueCounts?.Pending ?? 0,
+            queueCounts?.Processing ?? 0,
+            queueCounts?.Completed ?? 0,
+            queueCounts?.Closed ?? 0,
+            queueCounts?.RetryPending ?? 0,
+            queueCounts?.Failed ?? 0,
+            firstCompleted?.MarketDate,
+            firstCompleted?.MarketDateFa,
+            lastCompleted?.MarketDate,
+            lastCompleted?.MarketDateFa,
+            lastCompleted?.ReceivedRowCount ?? 0);
+    }
+
     private static string GetSyncTypeTitle(SyncType syncType) => syncType switch
     {
         SyncType.Symbols => "اطلاعات نمادها",
@@ -68,6 +121,7 @@ public sealed class AdminDashboardRepository(
         SyncType.QueueSeed => "ساخت صف",
         SyncType.QueueProcess => "پردازش صف",
         SyncType.DailyPipeline => "Pipeline روزانه",
+        SyncType.MarketDay => "داده روزانه بازار",
         _ => syncType.ToString()
     };
 

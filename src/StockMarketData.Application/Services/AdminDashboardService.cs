@@ -27,6 +27,7 @@ public sealed class AdminDashboardService(
 
         // Repositoryها از یک DbContext Scoped استفاده می‌کنند؛ اجرای هم‌زمان روی DbContext مجاز نیست.
         var quota = await dashboardRepository.GetQuotaStatusAsync(usageDate, cancellationToken);
+        var marketData = await dashboardRepository.GetMarketDataOverviewAsync(cancellationToken);
         var counts = await queueRepository.GetCountsAsync(cancellationToken);
         var unparsedCount = await historyParsingRepository.GetPendingCountAsync(cancellationToken);
         var runs = await dashboardRepository.GetLatestRunsAsync(12, cancellationToken);
@@ -37,6 +38,7 @@ public sealed class AdminDashboardService(
 
         return new AdminDashboardSnapshot(
             quota,
+            marketData,
             counts,
             unparsedCount,
             runs,

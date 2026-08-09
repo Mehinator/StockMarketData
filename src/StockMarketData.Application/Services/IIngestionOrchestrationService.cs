@@ -9,5 +9,7 @@ public interface IIngestionOrchestrationService
     Task<OrchestrationResult> SeedQueueAsync(CancellationToken cancellationToken);
     Task<OrchestrationResult> ProcessHistoryQueueAsync(CancellationToken cancellationToken);
     Task<OrchestrationResult> ParsePendingHistoryAsync(CancellationToken cancellationToken);
+    Task<OrchestrationResult> SyncMarketRangeAsync(string fromDateFa, string toDateFa, CancellationToken cancellationToken);
+    Task<OrchestrationResult> SyncMarketThroughTodayAsync(CancellationToken cancellationToken);
     Task<OrchestrationResult> RunDailyPipelineAsync(CancellationToken cancellationToken);
 }

@@ -1,0 +1,62 @@
+StockMarketData v0.5.0
+======================
+
+Scope
+-----
+1) Official Iran calendar fix
+2) Rule-based pattern scanner
+3) Admin UI for calendar and patterns
+4) No database schema migration and no data-changing SQL in this patch
+
+Calendar
+--------
+- Third-party calendar provider is removed from market-closure decisions.
+- 1405 uses embedded final official calendar data from the University of Tehran Calendar Center.
+- Detailed 1405 events are embedded offline.
+- 1404 official holidays are embedded as well so historical backfill does not waste SourceArena requests on known holidays.
+- Lunar-boundary regression checks are built in:
+  * 1404/06/02 = 30 Safar 1447, 1404/06/03 = 1 Rabi al-Awwal 1447.
+  * 1405/05/22 = 29 Safar 1448, 1405/05/23 = 1 Rabi al-Awwal 1448.
+  * 1405/05/30 = 8 Rabi al-Awwal 1448 and is an official holiday.
+  * 1405/05/31 is not marked as that holiday.
+- Market closed rule remains:
+  Thursday OR Friday OR official holiday OR manual ClosedDatesFa.
+- Unsupported years fail open: only Thu/Fri/manual closures are used; a working day is never guessed as an official holiday.
+
+Pattern Scanner
+---------------
+- New admin page: /admin/patterns
+- Read-only, on-demand analysis. No signal rows are written to SQL Server in v0.5.0.
+- TradeVolume = 0 rows remain in the database but are excluded from technical candle calculations.
+- Requires at least one recent event trigger; state-only conditions are confirmations, not standalone scan results.
+- Default recent window: 5 valid trading candles.
+- Default lookback: 260 market days; minimum valid bars per symbol: 100.
+
+Active rules
+------------
+1) EMA10 / EMA50 bullish recent cross
+2) Supertrend bullish recent flip (ATR 10, factor 3)
+3) EMA10 > EMA20 > EMA50 bullish alignment (confirmation)
+4) MACD 12/26/9 bullish recent cross
+5) RSI14 exit from oversold 30
+6) RSI14 bullish cross above 50
+7) 20-bar price breakout
+8) Volume spike >= 1.5 x previous 20-bar average
+9) Real buyer power >= 1.5 (confirmation)
+10) Positive real-money flow (confirmation)
+11) Bullish engulfing with short-term downtrend context
+
+Important
+---------
+- Confirmation count is NOT probability of profit and NOT a buy recommendation.
+- With only the currently loaded ~11 trading days, the scanner should intentionally report insufficient history.
+- Backfill is needed before meaningful EMA50/Supertrend/MACD scanning.
+
+Validation performed in patch workspace
+---------------------------------------
+- appsettings.json files parse as valid JSON.
+- 1404 official holiday list: 26 unique dates.
+- 1405 official holiday list: 26 unique dates.
+- Lunar boundary regression anchors above passed static validation.
+- AppVersion is 0.5.0.
+- No dotnet CLI is installed in the patch-generation environment, so final compile must be run on the target machine.

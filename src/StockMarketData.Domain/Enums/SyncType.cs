@@ -7,5 +7,6 @@ public enum SyncType : byte
     Indicators = 3,
     QueueSeed = 4,
     QueueProcess = 5,
-    DailyPipeline = 6
+    DailyPipeline = 6,
+    MarketDay = 7
 }

@@ -8,7 +8,7 @@ public sealed class IngestionOrchestrationService(
     ISymbolQueueSeeder symbolQueueSeeder,
     IHistoryQueueProcessor historyQueueProcessor,
     IHistoryParser historyParser,
-    StockMarketData.Application.Abstractions.Persistence.ISymbolSnapshotReader snapshotReader)
+    IMarketDaySyncService marketDaySyncService)
     : IIngestionOrchestrationService
 {
     public async Task<OrchestrationResult> ImportSymbolsAndSeedQueueAsync(
@@ -77,72 +77,51 @@ public sealed class IngestionOrchestrationService(
             HistoryParseResult: result);
     }
 
+    public async Task<OrchestrationResult> SyncMarketRangeAsync(
+        string fromDateFa,
+        string toDateFa,
+        CancellationToken cancellationToken)
+    {
+        if (!PersianDateParser.TryParse(fromDateFa, out var fromDate))
+        {
+            return new OrchestrationResult(false, $"تاریخ شروع «{fromDateFa}» معتبر نیست.");
+        }
+
+        if (!PersianDateParser.TryParse(toDateFa, out var toDate))
+        {
+            return new OrchestrationResult(false, $"تاریخ پایان «{toDateFa}» معتبر نیست.");
+        }
+
+        var result = await marketDaySyncService.SyncRangeAsync(
+            fromDate,
+            toDate,
+            cancellationToken);
+
+        return new OrchestrationResult(
+            result.Succeeded,
+            result.Message,
+            MarketDaySyncResult: result);
+    }
+
+    public async Task<OrchestrationResult> SyncMarketThroughTodayAsync(
+        CancellationToken cancellationToken)
+    {
+        var result = await marketDaySyncService.SyncThroughTodayAsync(cancellationToken);
+        return new OrchestrationResult(
+            result.Succeeded,
+            result.Message,
+            MarketDaySyncResult: result);
+    }
+
     public async Task<OrchestrationResult> RunDailyPipelineAsync(
         CancellationToken cancellationToken)
     {
-        var iranNow = IranClock.GetIranNow();
-        var today = DateOnly.FromDateTime(iranNow.DateTime);
+        var result = await marketDaySyncService.SyncThroughTodayAsync(cancellationToken);
 
-        IngestionResult? symbolsResult = null;
-        QueueSeedResult queueSeedResult;
-
-        if (await snapshotReader.HasSymbolSnapshotAsync(today, cancellationToken))
-        {
-            queueSeedResult = await symbolQueueSeeder.SeedFromLatestSnapshotAsync(cancellationToken);
-            if (!queueSeedResult.Succeeded)
-            {
-                return new OrchestrationResult(
-                    false,
-                    $"Pipeline متوقف شد. {queueSeedResult.Message}",
-                    QueueSeedResult: queueSeedResult);
-            }
-        }
-        else
-        {
-            var symbolsAndQueue = await ImportSymbolsAndSeedQueueAsync(cancellationToken);
-            if (!symbolsAndQueue.Succeeded)
-            {
-                return symbolsAndQueue with
-                {
-                    Message = $"Pipeline متوقف شد. {symbolsAndQueue.Message}"
-                };
-            }
-
-            symbolsResult = symbolsAndQueue.SymbolsResult;
-            queueSeedResult = symbolsAndQueue.QueueSeedResult!;
-        }
-
-        IngestionResult? indicatorsResult = null;
-        var indicatorsMessage = "اندیکاتورها به دلیل نرسیدن ساعت ایران به 15 اجرا نشدند.";
-
-        if (iranNow.Hour >= 15)
-        {
-            if (await snapshotReader.HasIndicatorSnapshotAsync(today, cancellationToken))
-            {
-                indicatorsMessage = "اندیکاتورهای امروز از قبل ذخیره شده بودند و درخواست جدید ارسال نشد.";
-            }
-            else
-            {
-                indicatorsResult = await ingestionService.ImportIndicatorsDailyAsync(cancellationToken);
-                indicatorsMessage = indicatorsResult.Message;
-            }
-        }
-
-        var queueResult = await historyQueueProcessor.ProcessAsync(cancellationToken);
-        var parseResult = await historyParser.ParsePendingAsync(cancellationToken);
-
-        var succeeded =
-            (indicatorsResult?.Succeeded ?? true) &&
-            (queueResult.Succeeded || queueResult.QuotaExceeded) &&
-            parseResult.Succeeded;
-
+        // پایان سهمیه به‌تنهایی خطا نیست؛ MarketDaySyncResult فقط در صورت خطای واقعی Succeeded=false می‌شود.
         return new OrchestrationResult(
-            succeeded,
-            $"Pipeline پایان یافت. {indicatorsMessage} {queueResult.Message} {parseResult.Message}",
-            SymbolsResult: symbolsResult,
-            QueueSeedResult: queueSeedResult,
-            IndicatorsResult: indicatorsResult,
-            QueueProcessingResult: queueResult,
-            HistoryParseResult: parseResult);
+            result.Succeeded,
+            $"Pipeline روزانه پایان یافت. {result.Message}",
+            MarketDaySyncResult: result);
     }
 }

@@ -1,0 +1,143 @@
+@page "/admin/patterns"
+@model StockMarketData.Api.Pages.Admin.PatternsModel
+@{
+    ViewData["Title"] = "تشخیص الگوها";
+}
+
+<section class="page-title">
+    <div>
+        <h1>تشخیص الگوها و سیگنال‌های اخیر</h1>
+        <p>موتور Rule-Based نسخه v@StockMarketData.Application.AppVersion.Current؛ نتیجه، احتمال سود یا پیشنهاد خرید نیست.</p>
+    </div>
+    <div class="date-box">
+        آخرین داده: <strong>@(Model.Result.LatestMarketDateFa ?? "-")</strong>
+    </div>
+</section>
+
+@if (!string.IsNullOrWhiteSpace(Model.Result.Warning))
+{
+    <div class="notice pattern-warning">@Model.Result.Warning</div>
+}
+
+<section class="cards pattern-summary-cards">
+    <article class="card card-accent">
+        <span>روزهای بارگذاری‌شده</span>
+        <strong>@Model.Result.LoadedTradingDays</strong>
+        <small>هدف Scanner: @Model.Options.LookbackTradingDays روز معاملاتی</small>
+    </article>
+    <article class="card">
+        <span>نمادهای بررسی‌شده</span>
+        <strong>@Model.Result.ScannedSymbolCount</strong>
+        <small>فقط کندل‌های دارای معامله واقعی</small>
+    </article>
+    <article class="card @(Model.Result.InsufficientHistoryCount > 0 ? "card-danger" : "")">
+        <span>سابقه ناکافی</span>
+        <strong>@Model.Result.InsufficientHistoryCount</strong>
+        <small>حداقل @Model.Options.MinimumBarsForCoreSignals کندل معتبر</small>
+    </article>
+    <article class="card">
+        <span>نمادهای دارای تأیید</span>
+        <strong>@Model.Result.Matches.Count</strong>
+        <small>حداقل یک رخداد اخیر + تأییدهای همزمان</small>
+    </article>
+</section>
+
+<section class="panel pattern-settings">
+    <div class="panel-header">
+        <div>
+            <h2>قواعد فعال v0.5.0</h2>
+            <p>«اخیراً» یعنی حداکثر @Model.Options.RecentSignalWindow کندل معاملاتی اخیر. پارامترها از appsettings قابل تغییرند.</p>
+        </div>
+    </div>
+    <div class="pattern-rule-grid">
+        <span>EMA @Model.Options.EmaFastPeriod / @Model.Options.EmaSlowPeriod Cross</span>
+        <span>Supertrend ATR @Model.Options.SupertrendAtrPeriod × @Model.Options.SupertrendFactor</span>
+        <span>EMA @Model.Options.EmaFastPeriod &gt; @Model.Options.EmaMiddlePeriod &gt; @Model.Options.EmaSlowPeriod</span>
+        <span>MACD @Model.Options.MacdFastPeriod / @Model.Options.MacdSlowPeriod / @Model.Options.MacdSignalPeriod</span>
+        <span>RSI @Model.Options.RsiPeriod: خروج از @Model.Options.RsiOversoldLevel و عبور از @Model.Options.RsiMidLevel</span>
+        <span>شکست سقف @Model.Options.BreakoutPeriod روزه</span>
+        <span>حجم ≥ @Model.Options.VolumeSpikeMultiplier.ToString("0.0") × میانگین @Model.Options.AverageVolumePeriod روز</span>
+        <span>قدرت خریدار حقیقی ≥ @Model.Options.RealBuyerPowerThreshold.ToString("0.0")</span>
+        <span>ورود پول حقیقی مثبت</span>
+        <span>پوشای صعودی با زمینه افت کوتاه‌مدت</span>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>نتایج</h2>
+            <p>عدد «تأیید» فقط تعداد Ruleهای همزمان است و درصد موفقیت نیست.</p>
+        </div>
+        <a class="button" asp-page="/Admin/Patterns">محاسبه مجدد</a>
+    </div>
+
+    @if (Model.Result.Matches.Count == 0)
+    {
+        <div class="empty pattern-empty">
+            @if (Model.Result.LoadedTradingDays < Model.Options.MinimumBarsForCoreSignals)
+            {
+                <text>برای تشخیص قابل اتکا هنوز تاریخچه کافی نداریم. ابتدا Backfill داده‌های روزانه را کامل کن.</text>
+            }
+            else
+            {
+                <text>در پنجره اخیر هیچ نمادی قواعد فعال را همزمان نکرده است.</text>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="pattern-results">
+            @foreach (var item in Model.Result.Matches)
+            {
+                <article class="pattern-symbol-card">
+                    <header>
+                        <div>
+                            <h3>@item.SymbolName</h3>
+                            <small dir="ltr">@item.InstrumentCode</small>
+                        </div>
+                        <div class="pattern-score">
+                            <strong>@item.ConfirmationCount</strong>
+                            <span>تأیید</span>
+                        </div>
+                    </header>
+                    <div class="pattern-meta">
+                        <span>آخرین قیمت: @item.LatestClosePrice.ToString("N0")</span>
+                        <span>کندل معتبر: @item.ValidBarCount</span>
+                        <span>تاریخ: @item.LatestMarketDateFa</span>
+                    </div>
+                    <ul class="pattern-signal-list">
+                        @foreach (var signal in item.Signals)
+                        {
+                            <li>
+                                <div>
+                                    <strong>@signal.Title</strong>
+                                    <span class="pattern-group">@signal.Group</span>
+                                </div>
+                                <p>@signal.Description</p>
+                                <small>
+                                    @if (signal.IsStateSignal)
+                                    {
+                                        <text>وضعیت فعلی</text>
+                                    }
+                                    else if (signal.BarsAgo == 0)
+                                    {
+                                        <text>امروز</text>
+                                    }
+                                    else
+                                    {
+                                        <text>@signal.BarsAgo کندل معاملاتی قبل — @signal.OccurredAtFa</text>
+                                    }
+                                </small>
+                            </li>
+                        }
+                    </ul>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<section class="hint">
+    داده روزهای <strong>TradeVolume = 0</strong> حذف نمی‌شود، اما برای محاسبه اندیکاتورها کندل معاملاتی محسوب نمی‌شود. سیگنال‌ها فعلاً On-Demand محاسبه می‌شوند و چیزی در دیتابیس ذخیره نمی‌شود.
+</section>

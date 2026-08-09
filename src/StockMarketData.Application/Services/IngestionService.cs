@@ -51,6 +51,26 @@ public sealed class IngestionService(
             requestKey: normalizedSymbolName,
             requestParameters: $"name={normalizedSymbolName};days={days}",
             clientCall: token => marketDataClient.GetSymbolHistoryAsync(normalizedSymbolName, days, token),
+            invalidJsonMessage: "پاسخ تاریخچه JSON معتبر نیست.",
+            successMessage: "پاسخ خام تاریخچه نماد با موفقیت ذخیره شد.",
+            cancellationToken);
+    }
+
+    public Task<IngestionResult> ImportMarketDayRawAsync(
+        DateOnly marketDate,
+        string marketDateFa,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(marketDateFa);
+
+        return ExecuteRawAsync(
+            SyncType.MarketDay,
+            ApiType.MarketDay,
+            requestKey: marketDateFa,
+            requestParameters: $"all;type=0;time={marketDateFa}",
+            clientCall: token => marketDataClient.GetMarketDayAsync(marketDateFa, token),
+            invalidJsonMessage: $"پاسخ بازار روز {marketDateFa} JSON معتبر نیست.",
+            successMessage: $"پاسخ خام بازار روز {marketDateFa} با موفقیت ذخیره شد.",
             cancellationToken);
     }
 
@@ -148,6 +168,8 @@ public sealed class IngestionService(
         string requestKey,
         string requestParameters,
         Func<CancellationToken, Task<ApiCallResult>> clientCall,
+        string invalidJsonMessage,
+        string successMessage,
         CancellationToken cancellationToken)
     {
         var reservation = await ReserveQuotaAsync(cancellationToken);
@@ -203,9 +225,8 @@ public sealed class IngestionService(
 
             if (!isValidJson)
             {
-                const string error = "پاسخ تاریخچه JSON معتبر نیست.";
-                await syncRunRepository.FailAsync(syncRunId.Value, error, 1, cancellationToken);
-                return new IngestionResult(false, false, syncRunId, apiResponseId, apiCall.StatusCode, error);
+                await syncRunRepository.FailAsync(syncRunId.Value, invalidJsonMessage, 1, cancellationToken);
+                return new IngestionResult(false, false, syncRunId, apiResponseId, apiCall.StatusCode, invalidJsonMessage);
             }
 
             await syncRunRepository.CompleteAsync(syncRunId.Value, 1, cancellationToken);
@@ -215,7 +236,7 @@ public sealed class IngestionService(
                 syncRunId,
                 apiResponseId,
                 apiCall.StatusCode,
-                "پاسخ خام تاریخچه نماد با موفقیت ذخیره شد.");
+                successMessage);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

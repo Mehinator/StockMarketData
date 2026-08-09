@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "داشبورد";
     var quota = Model.Dashboard.Quota;
+    var market = Model.Dashboard.MarketData;
     var queue = Model.Dashboard.QueueCounts;
     var monitoring = Model.Dashboard.Monitoring;
     var worker = monitoring.Worker;
@@ -10,57 +11,32 @@
 
     var workerStatusText = worker is null
         ? "ثبت نشده"
-        : worker.IsOnline
-            ? "Online"
-            : "Offline";
+        : worker.IsOnline ? "Online" : "Offline";
+    var workerStatusClass = worker?.IsOnline == true ? "monitor-good" : "monitor-bad";
+    var quartzStatusText = worker?.IsOnline == true && job is not null ? "Running" : "Stopped";
+    var quartzStatusClass = worker?.IsOnline == true && job is not null ? "monitor-good" : "monitor-bad";
 
-    var workerStatusClass = worker?.IsOnline == true
+    var dataStatusText = !market.HasData
+        ? "بدون داده"
+        : market.IncompleteDayCount == 0 ? "کامل" : "نیازمند همگام‌سازی";
+    var dataStatusClass = market.HasData && market.IncompleteDayCount == 0
         ? "monitor-good"
-        : "monitor-bad";
-
-    var quartzStatusText = worker?.IsOnline == true && job is not null
-        ? "Running"
-        : "Stopped";
-
-    var quartzStatusClass = worker?.IsOnline == true && job is not null
-        ? "monitor-good"
-        : "monitor-bad";
-
-    var jobStatusText = job?.Status switch
-    {
-        ScheduledJobRuntimeStatus.Scheduled => "زمان‌بندی‌شده",
-        ScheduledJobRuntimeStatus.Running => "در حال اجرا",
-        ScheduledJobRuntimeStatus.Success => "موفق",
-        ScheduledJobRuntimeStatus.Failed => "ناموفق",
-        ScheduledJobRuntimeStatus.Paused => "متوقف",
-        _ => "نامشخص"
-    };
+        : market.HasData ? "monitor-warn" : "monitor-bad";
 
     DateTimeOffset? nextRunIran = job is not null && job.NextFireTimeUtc.HasValue
         ? IranClock.ConvertToIran(job.NextFireTimeUtc.Value)
         : null;
-
     DateTimeOffset? lastHeartbeatIran = worker is not null
         ? IranClock.ConvertToIran(worker.LastHeartbeatAtUtc)
-        : null;
-
-    DateTimeOffset? lastStartedIran = job is not null && job.LastStartedAtUtc.HasValue
-        ? IranClock.ConvertToIran(job.LastStartedAtUtc.Value)
-        : null;
-
-    DateTimeOffset? lastFinishedIran = job is not null && job.LastFinishedAtUtc.HasValue
-        ? IranClock.ConvertToIran(job.LastFinishedAtUtc.Value)
         : null;
 }
 
 <section class="page-title">
     <div>
-        <h1>داشبورد دریافت اطلاعات</h1>
-        <p>وضعیت سهمیه، Worker، Quartz، صف تاریخچه و آخرین اجراها</p>
+        <h1>وضعیت داده‌های بازار</h1>
+        <p>دریافت روزبه‌روز همه نمادها؛ هر روز بازار با یک درخواست SourceArena</p>
     </div>
-    <div class="date-box">
-        تاریخ سهمیه: <strong>@quota.UsageDate</strong>
-    </div>
+    <div class="date-box">امروز ایران: <strong>@PersianDateParser.Format(DateOnly.FromDateTime(Model.Dashboard.GeneratedAtIran.DateTime))</strong></div>
 </section>
 
 @if (!string.IsNullOrWhiteSpace(Model.UiMessage))
@@ -72,7 +48,7 @@
 {
     <div class="operation operation-running">
         <strong>@Model.Operation.CurrentOperation</strong>
-        <span>در حال اجرا است. برای مشاهده نتیجه صفحه را Refresh کنید.</span>
+        <span>در حال اجرا است. این صفحه هنگام اجرا هر ۵ ثانیه به‌روزرسانی می‌شود.</span>
     </div>
 }
 else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
@@ -82,216 +58,193 @@ else if (!string.IsNullOrWhiteSpace(Model.Operation.LastMessage))
     </div>
 }
 
-<section class="monitor-grid">
-    <article class="monitor-card">
-        <span>Worker Service</span>
-        <strong class="@workerStatusClass">
-            <i class="monitor-dot"></i>@workerStatusText
-        </strong>
-        <small>@(worker is null ? "Heartbeat ثبت نشده" : $"{worker.MachineName} | PID: {worker.ProcessId?.ToString() ?? "-"}")</small>
-    </article>
-
-    <article class="monitor-card">
-        <span>Quartz Scheduler</span>
-        <strong class="@quartzStatusClass">
-            <i class="monitor-dot"></i>@quartzStatusText
-        </strong>
-        <small>@(job?.SchedulerName ?? "Scheduler هنوز ثبت نشده")</small>
-    </article>
-
-    <article class="monitor-card">
-        <span>Job اصلی</span>
-        <strong>@jobStatusText</strong>
-        <small>@(job?.JobName ?? "DailyMarketPipelineJob")</small>
-    </article>
-
-    <article class="monitor-card">
-        <span>اجرای بعدی</span>
-        <strong class="monitor-time">@(nextRunIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
-        <small>@(job is null ? "-" : $"{job.CronExpression ?? "-"} | {job.TimeZoneId ?? "-"}")</small>
-    </article>
-
-    <article class="monitor-card">
-        <span>آخرین Heartbeat</span>
-        <strong class="monitor-time">@(lastHeartbeatIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
-        <small>نسخه: @(worker?.Version ?? "-")</small>
-    </article>
-
-    <article class="monitor-card">
-        <span>آخرین اجرای Quartz</span>
-        <strong class="monitor-time">@(lastFinishedIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? lastStartedIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
-        <small>
-            @if (job?.LastDurationMilliseconds is long duration)
+<section class="hero-status">
+    <div>
+        <span class="eyebrow">وضعیت کلی</span>
+        <strong class="hero-value @dataStatusClass"><i class="monitor-dot"></i>@dataStatusText</strong>
+        <p>
+            @if (!market.HasData)
             {
-                <text>مدت: @TimeSpan.FromMilliseconds(duration).ToString(@"hh\:mm\:ss")</text>
+                <text>هنوز داده روزانه بازار دریافت نشده است.</text>
             }
             else
             {
-                <text>هنوز اجرا نشده</text>
+                <text>آخرین روز کامل: <strong>@(market.LastCompletedDateFa ?? "-")</strong> با <strong>@market.LastCompletedDayRowCount</strong> نماد.</text>
             }
-        </small>
-    </article>
+        </p>
+    </div>
+    <div class="hero-actions">
+        @if (market.HasData)
+        {
+            <form method="post" asp-page-handler="SyncThroughToday">
+                <button class="button primary big-button" type="submit" disabled="@(Model.Operation.IsRunning ? "disabled" : null)">همگام‌سازی داده‌ها تا امروز</button>
+            </form>
+        }
+    </div>
 </section>
 
-@if (!string.IsNullOrWhiteSpace(worker?.LastError))
-{
-    <div class="operation operation-error">
-        <strong>آخرین خطای Worker</strong>
-        <span>@worker.LastError</span>
-    </div>
-}
-
-@if (!string.IsNullOrWhiteSpace(job?.LastError))
-{
-    <div class="operation operation-error">
-        <strong>آخرین خطای Quartz Job</strong>
-        <span>@job.LastError</span>
-    </div>
-}
-
-<section class="cards">
-    <article class="card">
-        <span>سقف داخلی امروز</span>
-        <strong>@quota.InternalRequestLimit</strong>
-        <small>سقف واقعی سرویس: @quota.MaximumRequestCount</small>
-    </article>
-    <article class="card">
-        <span>مصرف‌شده</span>
-        <strong>@quota.UsedRequestCount</strong>
-        <small>ناموفق: @quota.FailedRequestCount</small>
-    </article>
+<section class="cards market-cards">
     <article class="card card-accent">
-        <span>باقی‌مانده داخلی</span>
+        <span>آخرین روز کامل</span>
+        <strong>@(market.LastCompletedDateFa ?? "-")</strong>
+        <small>@(market.LastCompletedDate.HasValue ? market.LastCompletedDate.Value.ToString("yyyy-MM-dd") : "هنوز داده‌ای نیست")</small>
+    </article>
+    <article class="card">
+        <span>اولین روز موجود</span>
+        <strong>@(market.FirstCompletedDateFa ?? "-")</strong>
+        <small>@market.CompletedDayCount روز کامل</small>
+    </article>
+    <article class="card">
+        <span>رکوردهای بازار</span>
+        <strong>@market.RowCount.ToString("N0")</strong>
+        <small>هر رکورد = یک نماد در یک روز</small>
+    </article>
+    <article class="card @(market.IncompleteDayCount > 0 ? "card-danger" : "")">
+        <span>روزهای ناقص</span>
+        <strong>@market.IncompleteDayCount</strong>
+        <small>Pending: @market.PendingDayCount | Retry: @market.RetryPendingDayCount | Failed: @market.FailedDayCount</small>
+    </article>
+    <article class="card">
+        <span>روزهای تعطیل</span>
+        <strong>@market.ClosedDayCount</strong>
+        <small>پنجشنبه، جمعه و تعطیلات تنظیم‌شده</small>
+    </article>
+    <article class="card">
+        <span>سهمیه باقی‌مانده امروز</span>
         <strong>@quota.RemainingRequestCount</strong>
-        <small>رزروشده: @quota.ReservedRequestCount</small>
+        <small>مصرف‌شده: @quota.UsedRequestCount از سقف داخلی @quota.InternalRequestLimit</small>
     </article>
     <article class="card">
-        <span>کل نمادهای صف</span>
-        <strong>@queue.Total</strong>
-        <small>تکمیل‌شده: @queue.Completed</small>
-    </article>
-    <article class="card">
-        <span>در انتظار</span>
-        <strong>@queue.Pending</strong>
-        <small>در حال پردازش: @queue.Processing</small>
-    </article>
-    <article class="card">
-        <span>پاسخ خام آماده Parse</span>
-        <strong>@Model.Dashboard.UnparsedHistoryResponseCount</strong>
-        <small>بدون مصرف سهمیه API</small>
-    </article>
-    <article class="card card-danger">
-        <span>نیازمند بررسی</span>
-        <strong>@(queue.RetryPending + queue.Failed)</strong>
-        <small>Retry: @queue.RetryPending | Failed: @queue.Failed</small>
+        <span>دریافت خودکار</span>
+        <strong class="@workerStatusClass">@workerStatusText</strong>
+        <small>اجرای بعدی: @(nextRunIran?.ToString("yyyy/MM/dd HH:mm") ?? "-")</small>
     </article>
 </section>
 
-<section class="panel">
+<section class="panel sync-panel">
     <div class="panel-header">
         <div>
-            <h2>زمان‌بندی Quartz</h2>
-            <p>زمان‌بندی خودکار فقط داخل Worker اجرا می‌شود و دیگر به عمر IIS وابسته نیست.</p>
+            <h2>@(market.HasData ? "دریافت بازه مشخص" : "دریافت اولیه داده‌ها")</h2>
+            <p>تاریخ را شمسی وارد کن. پنجشنبه، جمعه و تعطیلات رسمی تقویم ۱۴۰۵ بدون درخواست SourceArena رد می‌شوند؛ ClosedDatesFa فقط برای تعطیلی‌های خاص بازار است.</p>
         </div>
     </div>
 
-    <div class="scheduler-details">
-        <div><span>Scheduler</span><strong>@(job?.SchedulerName ?? "-")</strong></div>
-        <div><span>Job</span><strong>@(job?.JobName ?? "-")</strong></div>
-        <div><span>Trigger</span><strong>@(job?.TriggerName ?? "-")</strong></div>
-        <div><span>Cron</span><strong>@(job?.CronExpression ?? "-")</strong></div>
-        <div><span>TimeZone</span><strong>@(job?.TimeZoneId ?? "-")</strong></div>
-        <div><span>آخرین نتیجه</span><strong>@(job?.LastResult ?? jobStatusText)</strong></div>
-    </div>
-</section>
-
-<section class="panel">
-    <div class="panel-header">
-        <div>
-            <h2>عملیات</h2>
-            <p>عملیات دستی فعلاً در پس‌زمینه API اجرا می‌شوند؛ زمان‌بندی خودکار فقط با Quartz است.</p>
-        </div>
-    </div>
-
-    <div class="actions">
-        <form method="post" asp-page-handler="DailyPipeline">
-            <button class="button primary" type="submit">اجرای Pipeline روزانه</button>
-        </form>
-        <form method="post" asp-page-handler="Symbols">
-            <button class="button" type="submit">دریافت نمادها + ساخت صف</button>
-        </form>
-        <form method="post" asp-page-handler="Indicators">
-            <button class="button" type="submit">دریافت اندیکاتورها</button>
-        </form>
-        <form method="post" asp-page-handler="SeedQueue">
-            <button class="button" type="submit">ساخت صف از Snapshot موجود</button>
-        </form>
-        <form method="post" asp-page-handler="ProcessQueue">
-            <button class="button success" type="submit">شروع پردازش تاریخچه</button>
-        </form>
-        <form method="post" asp-page-handler="ParseHistory">
-            <button class="button" type="submit">Parse پاسخ‌های خام تاریخچه</button>
-        </form>
-        <form method="post" asp-page-handler="RetryFailed">
-            <button class="button warning" type="submit">تلاش مجدد خطاها</button>
-        </form>
-        <form method="post" asp-page-handler="Stop">
-            <button class="button danger" type="submit">توقف عملیات</button>
-        </form>
-    </div>
+    <form method="post" asp-page-handler="SyncRange" class="range-form">
+        <label>
+            <span>از تاریخ</span>
+            <input asp-for="FromDateFa" dir="ltr" inputmode="numeric" placeholder="1404/01/01" autocomplete="off" />
+        </label>
+        <label>
+            <span>تا تاریخ</span>
+            <input asp-for="ToDateFa" dir="ltr" inputmode="numeric" placeholder="1405/05/18" autocomplete="off" />
+        </label>
+        <button class="button primary" type="submit" disabled="@(Model.Operation.IsRunning ? "disabled" : null)">
+            @(market.HasData ? "دریافت این بازه" : "شروع دریافت اولیه")
+        </button>
+    </form>
 
     <div class="hint">
-        Pipeline روزانه Quartz: نمادها را می‌گیرد، صف را به‌روزرسانی می‌کند، بعد از ساعت ۱۵ ایران اندیکاتورها را می‌گیرد و سپس تا سقف امن روزانه صف تاریخچه را پردازش می‌کند.
+        اگر سهمیه روزانه در میانه Backfill تمام شود، روزهای باقی‌مانده در صف می‌مانند و اجرای بعدی از همان‌جا ادامه می‌دهد.
     </div>
 </section>
 
-<section class="panel">
+<section class="panel pattern-preview">
     <div class="panel-header">
-        <h2>آخرین اجراها</h2>
-        <a class="link" asp-page="/Admin/Queue">مشاهده صف نمادها</a>
+        <div>
+            <h2>تشخیص الگوها — v0.5.0</h2>
+            <p>EMA، Supertrend، MACD، RSI، شکست قیمت، حجم، قدرت خریدار حقیقی و الگوی کندلی روی داده‌های روزانه محاسبه می‌شوند.</p>
+        </div>
+        <a class="button primary" asp-page="/Admin/Patterns">مشاهده سیگنال‌ها</a>
     </div>
-
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>شناسه</th>
-                    <th>عملیات</th>
-                    <th>وضعیت</th>
-                    <th>تعداد درخواست</th>
-                    <th>شروع</th>
-                    <th>پایان</th>
-                    <th>خطا</th>
-                </tr>
-            </thead>
-            <tbody>
-            @if (Model.Dashboard.LatestRuns.Count == 0)
-            {
-                <tr><td colspan="7" class="empty">هنوز اجرای ثبت‌شده‌ای وجود ندارد.</td></tr>
-            }
-            else
-            {
-                @foreach (var run in Model.Dashboard.LatestRuns)
-                {
-                    var startIran = IranClock.ConvertToIran(run.StartedAtUtc);
-                    DateTimeOffset? finishIran = run.FinishedAtUtc.HasValue
-                        ? IranClock.ConvertToIran(run.FinishedAtUtc.Value)
-                        : null;
-                    <tr>
-                        <td>@run.SyncRunId</td>
-                        <td>@run.SyncType</td>
-                        <td><span class="status">@run.Status</span></td>
-                        <td>@run.RequestCount</td>
-                        <td>@startIran.ToString("yyyy/MM/dd HH:mm:ss")</td>
-                        <td>@(finishIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</td>
-                        <td class="error-cell">@(run.ErrorMessage ?? "-")</td>
-                    </tr>
-                }
-            }
-            </tbody>
-        </table>
+    <div class="pattern-grid">
+        <div>
+            <strong>EMA 10 / EMA 50</strong>
+            <span>عبور اخیر EMA10 به بالای EMA50 + چیدمان صعودی EMAها</span>
+        </div>
+        <div>
+            <strong>Supertrend + تأییدهای تکمیلی</strong>
+            <span>Flip صعودی به همراه MACD، RSI، Volume، Breakout و تابلوخوانی</span>
+        </div>
     </div>
 </section>
+
+<details class="technical-panel">
+    <summary>جزئیات فنی و ابزارهای قدیمی</summary>
+
+    <section class="monitor-grid technical-grid">
+        <article class="monitor-card">
+            <span>Worker Service</span>
+            <strong class="@workerStatusClass"><i class="monitor-dot"></i>@workerStatusText</strong>
+            <small>@(worker is null ? "Heartbeat ثبت نشده" : $"{worker.MachineName} | PID: {worker.ProcessId?.ToString() ?? "-"}")</small>
+        </article>
+        <article class="monitor-card">
+            <span>Quartz Scheduler</span>
+            <strong class="@quartzStatusClass"><i class="monitor-dot"></i>@quartzStatusText</strong>
+            <small>@(job?.SchedulerName ?? "Scheduler هنوز ثبت نشده")</small>
+        </article>
+        <article class="monitor-card">
+            <span>اجرای بعدی</span>
+            <strong class="monitor-time">@(nextRunIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
+            <small dir="ltr">@(job?.CronExpression ?? "-") | @(job?.TimeZoneId ?? "-")</small>
+        </article>
+        <article class="monitor-card">
+            <span>آخرین Heartbeat</span>
+            <strong class="monitor-time">@(lastHeartbeatIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</strong>
+            <small>نسخه: @(worker?.Version ?? "-")</small>
+        </article>
+    </section>
+
+    <section class="panel inner-panel">
+        <div class="panel-header">
+            <div>
+                <h2>ابزارهای Legacy</h2>
+                <p>این دکمه‌ها فقط برای نگهداری مسیر قدیمی Symbol → 250 days باقی مانده‌اند و Pipeline اصلی دیگر از آن استفاده نمی‌کند.</p>
+            </div>
+            <a class="link" asp-page="/Admin/Queue">صف قدیمی نمادها</a>
+        </div>
+        <div class="actions">
+            <form method="post" asp-page-handler="DailyPipeline"><button class="button" type="submit">اجرای Pipeline جدید</button></form>
+            <form method="post" asp-page-handler="Symbols"><button class="button" type="submit">نمادها + صف قدیمی</button></form>
+            <form method="post" asp-page-handler="Indicators"><button class="button" type="submit">اندیکاتور SourceArena</button></form>
+            <form method="post" asp-page-handler="SeedQueue"><button class="button" type="submit">بازسازی صف قدیمی</button></form>
+            <form method="post" asp-page-handler="ProcessQueue"><button class="button" type="submit">پردازش History قدیمی</button></form>
+            <form method="post" asp-page-handler="ParseHistory"><button class="button" type="submit">Parse History قدیمی</button></form>
+            <form method="post" asp-page-handler="RetryFailed"><button class="button warning" type="submit">Retry خطاهای قدیمی</button></form>
+            <form method="post" asp-page-handler="Stop"><button class="button danger" type="submit">توقف عملیات</button></form>
+        </div>
+        <div class="summary-line">
+            صف Legacy: @queue.Total | Completed: @queue.Completed | Pending: @queue.Pending | Raw آماده Parse: @Model.Dashboard.UnparsedHistoryResponseCount
+        </div>
+    </section>
+
+    <section class="panel inner-panel">
+        <div class="panel-header"><h2>آخرین اجراها</h2></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>شناسه</th><th>عملیات</th><th>وضعیت</th><th>درخواست</th><th>شروع</th><th>پایان</th><th>خطا</th></tr></thead>
+                <tbody>
+                @if (Model.Dashboard.LatestRuns.Count == 0)
+                {
+                    <tr><td colspan="7" class="empty">هنوز اجرای ثبت‌شده‌ای وجود ندارد.</td></tr>
+                }
+                else
+                {
+                    @foreach (var run in Model.Dashboard.LatestRuns)
+                    {
+                        var startIran = IranClock.ConvertToIran(run.StartedAtUtc);
+                        DateTimeOffset? finishIran = run.FinishedAtUtc.HasValue ? IranClock.ConvertToIran(run.FinishedAtUtc.Value) : null;
+                        <tr>
+                            <td>@run.SyncRunId</td><td>@run.SyncType</td><td>@run.Status</td><td>@run.RequestCount</td>
+                            <td>@startIran.ToString("yyyy/MM/dd HH:mm:ss")</td><td>@(finishIran?.ToString("yyyy/MM/dd HH:mm:ss") ?? "-")</td>
+                            <td class="error-cell">@(run.ErrorMessage ?? "-")</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</details>
 
 <script>
     window.setTimeout(function () {

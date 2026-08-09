@@ -16,4 +16,9 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="System.Security.Cryptography.Xml" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Persistence\Bootstrap\Scripts\*.sql" />
+  </ItemGroup>
+
 </Project>

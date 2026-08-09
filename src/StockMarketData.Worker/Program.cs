@@ -93,4 +93,9 @@ builder.Services.AddQuartzHostedService(options =>
 
 builder.Services.AddHostedService<WorkerMonitoringBackgroundService>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+
+// Must complete before Quartz starts because Quartz validates QRTZ_* at host startup.
+await host.Services.InitializeStockMarketDatabaseAsync();
+
+await host.RunAsync();

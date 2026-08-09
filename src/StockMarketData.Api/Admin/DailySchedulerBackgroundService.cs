@@ -55,7 +55,7 @@ public sealed class DailySchedulerBackgroundService(
 
             await Task.Delay(delay, stoppingToken);
 
-            if (!dispatcher.TryEnqueue(AdminOperationType.DailyPipeline))
+            if (!dispatcher.TryEnqueue(new AdminOperationRequest(AdminOperationType.DailyPipeline)))
             {
                 logger.LogWarning("امکان افزودن Pipeline روزانه به صف فرمان‌ها وجود نداشت.");
             }

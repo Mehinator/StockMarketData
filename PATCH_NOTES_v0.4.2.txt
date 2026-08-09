@@ -1,0 +1,27 @@
+StockMarketData v0.4.2 - Persian Calendar / Holiday Handling
+
+Changes:
+- Added PNLdev Jalali calendar provider with yearly in-memory cache.
+- Calendar provider loads a whole Persian year with one request and exposes holiday/event data.
+- Market-day ingestion now skips official holidays before calling SourceArena.
+- Existing Thursday/Friday and MarketDayProcessing:ClosedDatesFa rules remain active.
+- Calendar provider failure is fail-open: it does not mark weekdays closed and does not block market ingestion.
+- Failed calendar lookups are temporarily cached to prevent repeated requests during backfill.
+- Added /admin/calendar page with Persian month view, events, official holidays and market-closed markers.
+- Added visible application version v0.4.2 to admin header.
+- No database schema or data migration in this patch.
+
+Configuration:
+IranCalendar:
+  Enabled: true
+  BaseUrl: https://pnldev.com/api/calender
+  RequestTimeoutSeconds: 15
+  CacheHours: 24
+  FailureCacheMinutes: 15
+
+Validation after applying:
+1) dotnet build .\StockMarketData.sln
+2) dotnet run --project .\src\StockMarketData.Api\StockMarketData.Api.csproj
+3) Open /admin/calendar and inspect 1405/05/13.
+4) It should show Arbaeen as an official holiday if the calendar provider is available.
+5) Re-syncing a range containing an official holiday must skip SourceArena for that date.
