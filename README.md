@@ -1,83 +1,120 @@
-# StockMarketData - Queue + Admin UI
+# StockMarketData
 
-این نسخه شامل موتور دریافت داده، صف تاریخچه نمادها و پنل مدیریتی وب است.
+A market-data ingestion service with a web admin panel for the Iranian stock exchange (Bourse and Fara Bourse), built on .NET 10 and SQL Server.
 
-## امکانات
+It pulls daily snapshots and per-symbol price history from an external market-data HTTP API, stays inside the API's daily request quota, and keeps working through the backlog over the following days.
 
-- دریافت JSON روزانه اطلاعات نمادها و اندیکاتورها
-- استخراج `name`، `instance_code` و `full_name` از Snapshot نمادها
-- درج و به‌روزرسانی صف `Ingestion.t_SymbolHistoryQueue`
-- دریافت مرحله‌ای تاریخچه نمادها براساس سهمیه واقعی روز
-- سقف روزانه تاریخچه: `440` درخواست
-- ذخیره ایمنی: `20` درخواست
-- Retry خطاها تا 3 بار
-- ادامه پردازش نمادهای باقی‌مانده در روزهای بعد
-- پنل وب فارسی و RTL
-- زمان‌بندی روزانه ساعت 15:10 به وقت ایران
-- دسترسی پنل فقط از localhost
+> Persian version: [README.fa.md](README.fa.md)
 
-## دیتابیس موجود
+## What it does
 
-اگر جدول صف را قبلاً مطابق مراحل گفتگو ساخته‌اید، اسکریپت جدیدی لازم نیست.
-برای دیتابیس تازه یا کنترل ساختار، فایل زیر را اجرا کنید:
+- Downloads a daily JSON snapshot of all symbols and indicators and stores it in SQL Server.
+- Seeds and maintains a per-symbol history queue (`Ingestion.t_SymbolHistoryQueue`).
+- Fetches symbol history in batches sized by the quota actually left for the day, so it never overspends the API limit.
+- Retries failed requests up to 3 times and carries the remaining symbols over to later days.
+- Parses the raw history JSON into daily candles (`Ingestion.t_SymbolHistory`) without spending any extra API requests.
+- Skips days the market is closed: Thursday, Friday, official holidays (embedded Iranian calendar data for 1404 and 1405) and manually configured dates. For years it has no data for, it only applies the weekday and manual rules; it never guesses a holiday.
+- Includes a read-only, on-demand rule-based pattern scanner (see below).
+- Creates its own database, schemas and Quartz tables when they are missing, and never runs a destructive statement. `sp_getapplock` lets the API and the Worker start at the same time.
+
+## Quota control
 
 ```text
-database/003_CreateOrUpdateSymbolHistoryQueue.sql
+API limit (real):          500 requests per day
+Internal cap:              480
+Safety reserve:             20
+History cap per day:       440
 ```
 
-## جایگزینی پروژه
+Before the queue starts, the day's real usage is read from `t_ApiDailyUsage`. The number of symbols to process is the smaller of the history cap and the capacity left after the safety reserve.
 
-1. Visual Studio را ببندید.
-2. از پوشه فعلی نسخه پشتیبان بگیرید.
-3. این پروژه را در مسیر زیر قرار دهید:
+## Admin panel
+
+A Persian, right-to-left Razor Pages panel:
+
+- `/admin`: dashboard, quota status, and a button that runs the daily pipeline.
+- `/admin/calendar`: Persian month view with events, official holidays and market-closed markers.
+- `/admin/patterns`: pattern scanner.
+
+The panel has no user authentication and is deliberately reachable from localhost only.
+
+## Pattern scanner
+
+On-demand and read-only: it writes no signals to the database. Eleven rules are active:
+
+1. EMA 10 / EMA 50 bullish recent cross
+2. Supertrend bullish recent flip (ATR 10, factor 3)
+3. EMA 10 > EMA 20 > EMA 50 alignment (confirmation)
+4. MACD 12/26/9 bullish recent cross
+5. RSI 14 leaving oversold (30)
+6. RSI 14 crossing above 50
+7. 20-bar price breakout
+8. Volume spike of at least 1.5 times the previous 20-bar average
+9. Real buyer power of at least 1.5 (confirmation)
+10. Positive real-money flow (confirmation)
+11. Bullish engulfing candle after a short-term downtrend
+
+A scan needs at least one recent event trigger; confirmations alone are never a result. The defaults are a 5-candle recent window, a 260-day lookback and at least 100 valid bars per symbol.
+
+The number of confirmations is not a probability of profit and not investment advice.
+
+## Architecture
 
 ```text
-E:\04-Repos\StockMarketData
+Admin UI (Razor Pages)
+        |
+        v
+In-memory command queue
+        |
+        v
+Ingestion orchestration
+        |
+        +--> Symbols snapshot --> Queue seeder
+        +--> Indicators snapshot
+        +--> History queue processor
+                         |
+                         v
+                 External market API
+                         |
+                         v
+                    SQL Server
 ```
 
-4. فایل `StockMarketData.sln` را باز کنید.
-5. پروژه `StockMarketData.Api` را Startup Project قرار دهید.
-6. `Rebuild Solution` را اجرا کنید.
-7. با `Ctrl + F5` اجرا کنید.
+| Project | Role |
+| --- | --- |
+| `StockMarketData.Domain` | Entities and persistent enums |
+| `StockMarketData.Application` | Ingestion logic, queue seeding and processing, dashboard models, pattern scanner |
+| `StockMarketData.Infrastructure` | EF Core, SQL Server, HttpClient, database bootstrap |
+| `StockMarketData.Api` | Admin panel, background commands, daily scheduler |
+| `StockMarketData.Worker` | Headless Quartz-based runner for deployments without the UI (disabled by default) |
 
-مرورگر باید پنل را در یکی از آدرس‌های زیر باز کند:
+More detail: [docs/Architecture.md](docs/Architecture.md) (Persian) and [docs/DatabaseBootstrap.md](docs/DatabaseBootstrap.md). Per-version change notes are in [docs/release-notes](docs/release-notes).
 
-```text
-https://localhost:7243/admin
-http://localhost:5184/admin
-```
+## Getting started
 
-## توکن
+Requirements: the .NET SDK pinned in `global.json` (10.0.x) and a SQL Server instance you can create a database on.
 
-پروژه Api و Worker از یک `UserSecretsId` مشترک استفاده می‌کنند. توکنی که قبلاً برای Worker ثبت شده، برای پنل نیز قابل استفاده است.
+1. Point `ConnectionStrings:StockMarketDb` in `src/StockMarketData.Api/appsettings.json` at your SQL Server. The default targets a local server.
+2. Store the market-data API token in user secrets. The Api and the Worker share one `UserSecretsId`:
 
-برای کنترل:
+   ```powershell
+   ./scripts/set-secrets.ps1 -Token "<your token>"
+   ```
 
-```powershell
-dotnet user-secrets list --project .\src\StockMarketData.Api\StockMarketData.Api.csproj
-```
+3. Run the panel:
 
-## اولین اجرای عملیاتی
+   ```powershell
+   dotnet run --project src/StockMarketData.Api
+   ```
 
-در داشبورد روی دکمه زیر بزنید:
+   It opens at `https://localhost:7243/admin` or `http://localhost:5184/admin`.
+4. Press the daily-pipeline button on the dashboard.
 
-```text
-اجرای Pipeline روزانه
-```
+`./scripts/verify-project.ps1` restores, builds and checks the packages for known vulnerabilities.
 
-Pipeline این مراحل را اجرا می‌کند:
+## Scheduling
 
-1. دریافت اطلاعات همه نمادهای بورس و فرابورس
-2. ذخیره JSON روزانه در `t_SymbolSnapshot`
-3. ساخت یا به‌روزرسانی صف نمادها
-4. دریافت اندیکاتورها، اگر ساعت ایران 15 یا بیشتر باشد
-5. محاسبه سهمیه باقی‌مانده
-6. کنار گذاشتن 20 درخواست برای ذخیره ایمنی
-7. دریافت تاریخچه نمادهای Pending تا سقف ظرفیت مجاز
-
-## زمان‌بندی خودکار
-
-تنظیمات در `src/StockMarketData.Api/appsettings.json`:
+The Api runs the pipeline every day at 15:10 Iran time while it is running. This is configured in `src/StockMarketData.Api/appsettings.json`:
 
 ```json
 "DailyScheduler": {
@@ -88,22 +125,8 @@ Pipeline این مراحل را اجرا می‌کند:
 }
 ```
 
-تا زمانی که پروژه Api در حال اجرا باشد، Pipeline هر روز ساعت 15:10 به وقت ایران اجرا می‌شود.
-اگر برنامه در آن ساعت بسته باشد، از داشبورد به‌صورت دستی اجرا کنید. برای اجرای دائم، در مرحله بعد Api را به Windows Service یا IIS منتقل می‌کنیم.
+If the Api was not running at that time, start the pipeline from the dashboard.
 
-## نکات مهم
+## Author
 
-- پروژه Worker به‌صورت پیش‌فرض غیرفعال است؛ عملیات روزمره را از پنل انجام دهید.
-- پاسخ تاریخچه فعلاً به‌صورت JSON خام در `Ingestion.t_ApiResponse` ذخیره می‌شود.
-- جدول `Ingestion.t_SymbolHistory` در مرحله بعد برای تبدیل JSON به کندل‌های روزانه استفاده خواهد شد.
-- پنل فعلی احراز هویت کاربری ندارد و عمداً فقط از localhost باز می‌شود.
-
-## Parse تاریخچه خام
-
-نسخه Parse تاریخچه، پاسخ‌های موفق `ApiType=SymbolHistory` را بدون مصرف درخواست جدید می‌خواند، هر عضو آرایه JSON را در `Ingestion.t_SymbolHistory` Upsert می‌کند و سپس `IsParsed=1` قرار می‌دهد. قبل از اجرای نسخه جدید روی دیتابیس موجود، اسکریپت زیر اجرا شود:
-
-```text
-database/004_AddHistoryParsingIndexes.sql
-```
-
-در محیط تست مقدار `QueueProcessing:DailyHistoryLimit` در پروژه API روی `3` نگه داشته شده است.
+Mehran Farashahi — [github.com/Mehinator](https://github.com/Mehinator)

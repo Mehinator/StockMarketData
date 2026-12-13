@@ -11,3 +11,6 @@ coverage/
 artifacts/
 .env
 appsettings.Local.json
+
+*.zip
+bootstrap-error.txt
